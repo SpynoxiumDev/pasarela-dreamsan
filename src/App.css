@@ -326,12 +326,19 @@ nav a,
   position: relative;
 }
 
+/* Compatibilidad con la estructura anterior: el panel se posiciona
+   respecto a toda la tarjeta y no respecto al pequeño botón de información. */
+.tarjeta .acciones .informacion {
+  position: static;
+}
+
 .informacion-tarjeta-panel {
   position: absolute;
   z-index: 3;
+  left: 16px;
   right: 16px;
   bottom: 70px;
-  width: calc(100% - 32px);
+  width: auto;
   max-height: calc(100% - 92px);
   padding: 22px;
   overflow-x: hidden;
@@ -345,6 +352,37 @@ nav a,
   transition: 0.28s ease;
   scrollbar-width: thin;
   scrollbar-color: #777 transparent;
+}
+
+.tarjeta .informacion-flotante {
+  z-index: 3;
+  left: 16px;
+  right: 16px;
+  bottom: 70px;
+  width: auto;
+  max-height: calc(100% - 92px);
+  padding: 22px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transform: translateY(10px) scale(0.98);
+  scrollbar-width: thin;
+  scrollbar-color: #777 transparent;
+}
+
+.tarjeta .informacion-flotante.visible,
+.tarjeta .informacion:hover .informacion-flotante {
+  transform: translateY(0) scale(1);
+}
+
+.tarjeta .informacion-flotante strong {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tarjeta .informacion-flotante p {
+  margin: 14px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .informacion-tarjeta-panel.visible {
@@ -848,6 +886,16 @@ nav a,
   .informacion-flotante.visible {
     opacity: 1;
     visibility: visible;
+  }
+
+  .tarjeta .informacion-flotante,
+  .informacion-tarjeta-panel {
+    left: 12px;
+    right: 12px;
+    bottom: 68px;
+    width: auto;
+    max-height: calc(100% - 84px);
+    padding: 18px;
   }
 
   .pasarela-marca {
