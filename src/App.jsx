@@ -30,8 +30,12 @@ function App() {
   const [informacionVisible, setInformacionVisible] = useState(false);
   const [infoTarjetaVisible, setInfoTarjetaVisible] = useState(null);
   const [indicePortada, setIndicePortada] = useState(0);
+  const [pasarelaActiva, setPasarelaActiva] = useState(false);
+  const [indicePasarela, setIndicePasarela] = useState(0);
+  const [pasarelaPausada, setPasarelaPausada] = useState(false);
 
   const obraPortada = obras[indicePortada];
+  const obraPasarela = obras[indicePasarela];
 
   useEffect(() => {
     const cargarObras = async () => {
@@ -41,7 +45,7 @@ function App() {
       const { data, error: errorConsulta } = await supabase
         .from("obras")
         .select(
-          "id, titulo, artista, descripcion, tecnica, dimensiones, imagen_path, fecha_publicacion, destacada, created_at",
+          "id, titulo, artista, descripcion, imagen_path, fecha_publicacion, destacada, created_at",
         )
         .eq("publicada", true)
         .order("destacada", { ascending: false })
@@ -73,11 +77,15 @@ function App() {
   }, [obras.length]);
 
   useEffect(() => {
-    if (!obraSeleccionada) return undefined;
+    if (!obraSeleccionada && !pasarelaActiva) return undefined;
 
     const cerrarConEscape = (evento) => {
       if (evento.key === "Escape") {
-        setObraSeleccionada(null);
+        if (pasarelaActiva) {
+          setPasarelaActiva(false);
+        } else {
+          setObraSeleccionada(null);
+        }
       }
     };
 
@@ -88,7 +96,21 @@ function App() {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", cerrarConEscape);
     };
-  }, [obraSeleccionada]);
+  }, [obraSeleccionada, pasarelaActiva]);
+
+  useEffect(() => {
+    if (!pasarelaActiva || pasarelaPausada || obras.length <= 1) {
+      return undefined;
+    }
+
+    const intervalo = window.setInterval(() => {
+      setIndicePasarela((indiceActual) =>
+        (indiceActual + 1) % obras.length
+      );
+    }, 5500);
+
+    return () => window.clearInterval(intervalo);
+  }, [pasarelaActiva, pasarelaPausada, obras.length]);
 
   const cambiarPortada = (direccion) => {
     setIndicePortada((indiceActual) => {
@@ -98,6 +120,22 @@ function App() {
 
       return (indiceActual - 1 + obras.length) % obras.length;
     });
+  };
+
+  const cambiarPasarela = (direccion) => {
+    setIndicePasarela((indiceActual) => {
+      if (direccion === "siguiente") {
+        return (indiceActual + 1) % obras.length;
+      }
+
+      return (indiceActual - 1 + obras.length) % obras.length;
+    });
+  };
+
+  const abrirPasarela = () => {
+    setIndicePasarela(indicePortada);
+    setPasarelaPausada(false);
+    setPasarelaActiva(true);
   };
 
   const darLike = (id) => {
@@ -172,9 +210,24 @@ function App() {
               <h1>{obraPortada.titulo}</h1>
               <p>Una obra original de {obraPortada.artista}</p>
 
-              <button type="button" onClick={() => abrirObra(obraPortada)}>
-                Ver obra
-              </button>
+              <div className="portada-botones">
+                <button
+                  type="button"
+                  className="boton-principal"
+                  onClick={() => abrirObra(obraPortada)}
+                >
+                  Ver obra
+                </button>
+
+                <button
+                  type="button"
+                  className="boton-pasarela"
+                  onClick={abrirPasarela}
+                >
+                  <span aria-hidden="true">▶</span>
+                  Pasarela
+                </button>
+              </div>
             </div>
 
             {obras.length > 1 && (
@@ -238,35 +291,32 @@ function App() {
                     <img src={obra.imagen} alt={obra.titulo} loading="lazy" />
                   </button>
 
-                  <div className="acciones">
-                    <div className="informacion">
-                      <button
-                        type="button"
-                        className="boton-info"
-                        onClick={() =>
-                          setInfoTarjetaVisible((idActual) =>
-                            idActual === obra.id ? null : obra.id,
-                          )
-                        }
-                        aria-label={`Mostrar información de ${obra.titulo}`}
-                        aria-expanded={infoTarjetaVisible === obra.id}
-                      >
-                        i
-                      </button>
+                  <div
+                    className={`informacion-tarjeta-panel ${
+                      infoTarjetaVisible === obra.id ? "visible" : ""
+                    }`}
+                    aria-hidden={infoTarjetaVisible !== obra.id}
+                  >
+                    <strong>{obra.titulo}</strong>
+                    <span>Por {obra.artista}</span>
+                    <span>{obra.fecha}</span>
+                    {obra.descripcion && <p>{obra.descripcion}</p>}
+                  </div>
 
-                      <div
-                        className={`informacion-flotante ${
-                          infoTarjetaVisible === obra.id ? "visible" : ""
-                        }`}
-                      >
-                        <strong>{obra.titulo}</strong>
-                        <span>Por {obra.artista}</span>
-                        <span>{obra.fecha}</span>
-                        {obra.tecnica && <span>{obra.tecnica}</span>}
-                        {obra.dimensiones && <span>{obra.dimensiones}</span>}
-                        {obra.descripcion && <p>{obra.descripcion}</p>}
-                      </div>
-                    </div>
+                  <div className="acciones">
+                    <button
+                      type="button"
+                      className="boton-info"
+                      onClick={() =>
+                        setInfoTarjetaVisible((idActual) =>
+                          idActual === obra.id ? null : obra.id,
+                        )
+                      }
+                      aria-label={`Mostrar información de ${obra.titulo}`}
+                      aria-expanded={infoTarjetaVisible === obra.id}
+                    >
+                      i
+                    </button>
 
                     <button
                       type="button"
@@ -330,12 +380,6 @@ function App() {
                 <strong>{obraSeleccionada.titulo}</strong>
                 <span>Por {obraSeleccionada.artista}</span>
                 <span>{obraSeleccionada.fecha}</span>
-                {obraSeleccionada.tecnica && (
-                  <span>{obraSeleccionada.tecnica}</span>
-                )}
-                {obraSeleccionada.dimensiones && (
-                  <span>{obraSeleccionada.dimensiones}</span>
-                )}
                 {obraSeleccionada.descripcion && (
                   <p>{obraSeleccionada.descripcion}</p>
                 )}
@@ -357,6 +401,83 @@ function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {pasarelaActiva && obraPasarela && (
+        <section
+          className="pasarela-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pasarela de obras"
+        >
+          <div className="pasarela-fondo" aria-hidden="true">
+            <img key={`fondo-${obraPasarela.id}`} src={obraPasarela.imagen} alt="" />
+          </div>
+
+          <div className="pasarela-marca">PASARELA MILA</div>
+
+          <button
+            type="button"
+            className="pasarela-cerrar"
+            onClick={() => setPasarelaActiva(false)}
+            aria-label="Cerrar pasarela"
+          >
+            ×
+          </button>
+
+          <div className="pasarela-obra">
+            <img
+              key={obraPasarela.id}
+              src={obraPasarela.imagen}
+              alt={obraPasarela.titulo}
+            />
+          </div>
+
+          <aside key={`info-${obraPasarela.id}`} className="pasarela-info">
+            <span className="pasarela-contador">
+              {String(indicePasarela + 1).padStart(2, "0")} / {String(obras.length).padStart(2, "0")}
+            </span>
+            <h2>{obraPasarela.titulo}</h2>
+            <p className="pasarela-autor">
+              Por {obraPasarela.artista} · {obraPasarela.fecha}
+            </p>
+            {obraPasarela.descripcion && (
+              <p className="pasarela-descripcion">{obraPasarela.descripcion}</p>
+            )}
+          </aside>
+
+          <div className="pasarela-controles">
+            <button
+              type="button"
+              onClick={() => cambiarPasarela("anterior")}
+              aria-label="Obra anterior"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="pasarela-pausa"
+              onClick={() => setPasarelaPausada((pausada) => !pausada)}
+              aria-label={pasarelaPausada ? "Continuar pasarela" : "Pausar pasarela"}
+            >
+              {pasarelaPausada ? "▶" : "Ⅱ"}
+            </button>
+            <button
+              type="button"
+              onClick={() => cambiarPasarela("siguiente")}
+              aria-label="Obra siguiente"
+            >
+              ›
+            </button>
+          </div>
+
+          <div className="pasarela-progreso" aria-hidden="true">
+            <span
+              key={`progreso-${obraPasarela.id}-${pasarelaPausada}`}
+              className={pasarelaPausada ? "pausado" : ""}
+            />
+          </div>
+        </section>
       )}
     </main>
   );

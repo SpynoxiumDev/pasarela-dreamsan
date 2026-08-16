@@ -170,15 +170,48 @@ nav a,
   color: #c9c9c9;
 }
 
-.portada-contenido > button {
-  margin-top: 20px;
+.portada-botones {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.portada-botones button {
+  min-height: 48px;
   padding: 13px 28px;
   border: 1px solid #a9a9a9;
   border-radius: 2px;
+  cursor: pointer;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    background 0.25s ease;
+}
+
+.portada-botones button:hover {
+  transform: translateY(-2px);
+}
+
+.boton-principal {
   color: #070707;
   background: linear-gradient(135deg, #ffffff, #8e8e8e);
   font-weight: 600;
-  cursor: pointer;
+}
+
+.boton-pasarela {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: white;
+  background: rgba(8, 8, 8, 0.46);
+  backdrop-filter: blur(12px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.boton-pasarela span {
+  font-size: 0.72rem;
 }
 
 .catalogo {
@@ -293,6 +326,59 @@ nav a,
   position: relative;
 }
 
+.informacion-tarjeta-panel {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 70px;
+  width: calc(100% - 32px);
+  max-height: calc(100% - 92px);
+  padding: 22px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid #5e5e5e;
+  background: rgba(8, 8, 8, 0.96);
+  backdrop-filter: blur(18px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.98);
+  transition: 0.28s ease;
+  scrollbar-width: thin;
+  scrollbar-color: #777 transparent;
+}
+
+.informacion-tarjeta-panel.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.informacion-tarjeta-panel strong,
+.informacion-tarjeta-panel span {
+  display: block;
+}
+
+.informacion-tarjeta-panel strong {
+  margin-bottom: 10px;
+  font-family: "Cinzel", serif;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.informacion-tarjeta-panel span,
+.informacion-tarjeta-panel p {
+  color: #b8b8b8;
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.informacion-tarjeta-panel p {
+  margin: 14px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .informacion-flotante {
   position: absolute;
   right: 0;
@@ -367,18 +453,48 @@ nav a,
 }
 
 .animacion-portada {
-  animation: aparecer-portada 0.8s ease;
+  animation: aparecer-portada 1.25s cubic-bezier(0.2, 0.72, 0.15, 1);
 }
 
 @keyframes aparecer-portada {
   from {
     opacity: 0;
-    transform: scale(1.03);
+    filter: blur(7px) brightness(0.65);
+    transform: scale(1.08);
   }
 
   to {
     opacity: 1;
+    filter: blur(0) brightness(1);
     transform: scale(1);
+  }
+}
+
+.portada-contenido > * {
+  animation: subir-contenido 0.85s both;
+}
+
+.portada-contenido h1 {
+  animation-delay: 0.08s;
+}
+
+.portada-contenido p {
+  animation-delay: 0.16s;
+}
+
+.portada-contenido .portada-botones {
+  animation-delay: 0.24s;
+}
+
+@keyframes subir-contenido {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -438,6 +554,246 @@ nav a,
   background: white;
 }
 
+.pasarela-modal {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  overflow: hidden;
+  color: white;
+  background: #050505;
+  isolation: isolate;
+}
+
+.pasarela-fondo {
+  position: absolute;
+  z-index: -2;
+  inset: -5%;
+  opacity: 0.2;
+}
+
+.pasarela-fondo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at center, transparent 15%, rgba(0, 0, 0, 0.72) 78%),
+    linear-gradient(to top, #050505 0%, transparent 50%);
+}
+
+.pasarela-fondo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(42px) saturate(0.75);
+  animation: fondo-pasarela 1.2s ease both;
+}
+
+.pasarela-marca {
+  position: absolute;
+  top: 26px;
+  left: 32px;
+  color: rgba(255, 255, 255, 0.7);
+  font-family: "Cinzel", serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.32em;
+}
+
+.pasarela-cerrar {
+  position: absolute;
+  z-index: 4;
+  top: 18px;
+  right: 24px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(12px);
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: 0.25s;
+}
+
+.pasarela-cerrar:hover {
+  color: #050505;
+  border-color: white;
+  background: white;
+  transform: rotate(90deg);
+}
+
+.pasarela-obra {
+  position: absolute;
+  inset: 6vh 6vw 8vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pasarela-obra img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 30px 70px rgba(0, 0, 0, 0.62));
+  animation: entrada-pasarela 1.05s cubic-bezier(0.2, 0.72, 0.15, 1) both;
+}
+
+.pasarela-info {
+  position: absolute;
+  z-index: 3;
+  right: clamp(24px, 5vw, 76px);
+  bottom: clamp(72px, 9vh, 110px);
+  width: min(440px, calc(100vw - 48px));
+  max-height: min(46vh, 420px);
+  padding: 24px 26px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, rgba(8, 8, 8, 0.91), rgba(22, 22, 22, 0.68));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(20px);
+  animation: info-pasarela 0.75s 0.18s both;
+  scrollbar-width: thin;
+  scrollbar-color: #777 transparent;
+}
+
+.pasarela-contador {
+  color: #a9a9a9;
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+}
+
+.pasarela-info h2 {
+  margin: 9px 0 8px;
+  font-family: "Cinzel", serif;
+  font-size: clamp(1.35rem, 2.5vw, 2.3rem);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.pasarela-autor {
+  margin: 0;
+  color: #c7c7c7;
+  font-size: 0.78rem;
+}
+
+.pasarela-descripcion {
+  margin: 16px 0 0;
+  color: #d2d2d2;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pasarela-controles {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+}
+
+.pasarela-controles button {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(8, 8, 8, 0.55);
+  backdrop-filter: blur(12px);
+  font-size: 1.6rem;
+  cursor: pointer;
+  transition: 0.22s;
+}
+
+.pasarela-controles button:hover {
+  color: #080808;
+  border-color: white;
+  background: white;
+  transform: translateY(-2px);
+}
+
+.pasarela-controles .pasarela-pausa {
+  width: 52px;
+  height: 52px;
+  font-size: 0.85rem;
+}
+
+.pasarela-progreso {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pasarela-progreso span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: white;
+  transform-origin: left;
+  animation: progreso-pasarela 5.5s linear both;
+}
+
+.pasarela-progreso span.pausado {
+  animation-play-state: paused;
+}
+
+@keyframes entrada-pasarela {
+  from {
+    opacity: 0;
+    filter: blur(10px) drop-shadow(0 30px 70px rgba(0, 0, 0, 0.62));
+    transform: scale(0.94) translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0) drop-shadow(0 30px 70px rgba(0, 0, 0, 0.62));
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes fondo-pasarela {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes info-pasarela {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes progreso-pasarela {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
 @media (max-width: 700px) {
   .encabezado {
     height: 64px;
@@ -462,6 +818,16 @@ nav a,
     bottom: 12%;
   }
 
+  .portada h1 {
+    font-size: clamp(2.35rem, 12vw, 4rem);
+  }
+
+  .portada-botones button {
+    flex: 1;
+    min-width: 140px;
+    padding-inline: 18px;
+  }
+
   .catalogo {
     padding: 60px 5%;
   }
@@ -482,5 +848,53 @@ nav a,
   .informacion-flotante.visible {
     opacity: 1;
     visibility: visible;
+  }
+
+  .pasarela-marca {
+    top: 22px;
+    left: 20px;
+    font-size: 0.65rem;
+  }
+
+  .pasarela-cerrar {
+    top: 12px;
+    right: 14px;
+  }
+
+  .pasarela-obra {
+    inset: 68px 12px 35vh;
+  }
+
+  .pasarela-info {
+    right: 16px;
+    bottom: 78px;
+    width: calc(100vw - 32px);
+    max-height: 27vh;
+    padding: 17px 18px;
+  }
+
+  .pasarela-info h2 {
+    margin-block: 6px;
+    font-size: 1.2rem;
+  }
+
+  .pasarela-descripcion {
+    margin-top: 10px;
+    font-size: 0.8rem;
+  }
+
+  .pasarela-controles {
+    bottom: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
