@@ -291,6 +291,7 @@ nav a,
 
 .boton-info,
 .boton-comentar,
+.boton-descargar,
 .boton-like {
   width: 42px;
   height: 42px;
@@ -309,6 +310,7 @@ nav a,
 
 .boton-info:hover,
 .boton-comentar:hover,
+.boton-descargar:hover,
 .boton-like:hover {
   border-color: white;
   background: #e5e5e5;
@@ -339,6 +341,16 @@ nav a,
 
 .boton-comentar {
   position: relative;
+}
+
+.boton-descargar {
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.boton-descargar:disabled {
+  cursor: wait;
+  opacity: 0.62;
 }
 
 .boton-comentar.activo {
@@ -1062,6 +1074,37 @@ nav a,
   overflow-wrap: anywhere;
 }
 
+.pasarela-descargar {
+  margin-top: 18px;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: white;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: 0.22s;
+}
+
+.pasarela-descargar span {
+  font-size: 1rem;
+}
+
+.pasarela-descargar:hover:not(:disabled) {
+  color: #080808;
+  border-color: white;
+  background: white;
+  transform: translateY(-2px);
+}
+
+.pasarela-descargar:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .pasarela-controles {
   position: absolute;
   z-index: 4;
@@ -1235,6 +1278,7 @@ nav a,
 
   .boton-info,
   .boton-comentar,
+  .boton-descargar,
   .boton-like {
     width: 40px;
     height: 40px;

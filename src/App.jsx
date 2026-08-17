@@ -65,8 +65,25 @@ function App() {
   const [likesComentarios, setLikesComentarios] = useState({});
   const [conteosLikesComentarios, setConteosLikesComentarios] = useState({});
   const [likesComentariosProcesando, setLikesComentariosProcesando] = useState({});
+  const [descargando, setDescargando] = useState(null);
 
-  const obraPortada = obras[indicePortada];
+  const obrasPortada = [...obras]
+    .sort((obraA, obraB) => {
+      const fechaA = new Date(
+        obraA.fecha_publicacion
+          ? `${obraA.fecha_publicacion}T00:00:00Z`
+          : obraA.created_at,
+      ).getTime();
+      const fechaB = new Date(
+        obraB.fecha_publicacion
+          ? `${obraB.fecha_publicacion}T00:00:00Z`
+          : obraB.created_at,
+      ).getTime();
+
+      return fechaB - fechaA;
+    })
+    .slice(0, 4);
+  const obraPortada = obrasPortada[indicePortada];
   const obraPasarela = obras[indicePasarela];
 
   useEffect(() => {
@@ -121,14 +138,16 @@ function App() {
   }, [visitanteId]);
 
   useEffect(() => {
-    if (obras.length <= 1) return undefined;
+    if (obrasPortada.length <= 1) return undefined;
 
     const intervalo = window.setInterval(() => {
-      setIndicePortada((indiceActual) => (indiceActual + 1) % obras.length);
+      setIndicePortada(
+        (indiceActual) => (indiceActual + 1) % obrasPortada.length,
+      );
     }, 7000);
 
     return () => window.clearInterval(intervalo);
-  }, [obras.length]);
+  }, [obrasPortada.length]);
 
   useEffect(() => {
     if (!obraSeleccionada && !pasarelaActiva) return undefined;
@@ -169,10 +188,12 @@ function App() {
   const cambiarPortada = (direccion) => {
     setIndicePortada((indiceActual) => {
       if (direccion === "siguiente") {
-        return (indiceActual + 1) % obras.length;
+        return (indiceActual + 1) % obrasPortada.length;
       }
 
-      return (indiceActual - 1 + obras.length) % obras.length;
+      return (
+        (indiceActual - 1 + obrasPortada.length) % obrasPortada.length
+      );
     });
   };
 
@@ -187,7 +208,10 @@ function App() {
   };
 
   const abrirPasarela = () => {
-    setIndicePasarela(indicePortada);
+    const indiceEnColeccion = obras.findIndex(
+      (obra) => obra.id === obraPortada.id,
+    );
+    setIndicePasarela(Math.max(0, indiceEnColeccion));
     setPasarelaPausada(false);
     setPasarelaActiva(true);
   };
@@ -403,6 +427,45 @@ function App() {
     }));
   };
 
+  const descargarObra = async (obra) => {
+    if (descargando === obra.id) return;
+
+    setDescargando(obra.id);
+
+    const nombreArchivo =
+      obra.titulo
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "obra-dreamsan";
+
+    try {
+      const respuesta = await fetch(obra.imagen);
+
+      if (!respuesta.ok) {
+        throw new Error("No se pudo preparar la descarga.");
+      }
+
+      const archivo = await respuesta.blob();
+      const urlTemporal = URL.createObjectURL(archivo);
+      const enlace = document.createElement("a");
+      enlace.href = urlTemporal;
+      enlace.download = `${nombreArchivo}.webp`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => URL.revokeObjectURL(urlTemporal), 1000);
+    } catch {
+      const enlace = document.createElement("a");
+      enlace.href = obra.imagen;
+      enlace.target = "_blank";
+      enlace.rel = "noopener noreferrer";
+      enlace.click();
+    } finally {
+      setDescargando(null);
+    }
+  };
+
   const textoPublicaciones = `${obras.length} ${
     obras.length === 1 ? "publicación" : "publicaciones"
   }`;
@@ -483,7 +546,7 @@ function App() {
               </div>
             </div>
 
-            {obras.length > 1 && (
+            {obrasPortada.length > 1 && (
               <>
                 <button
                   type="button"
@@ -504,7 +567,7 @@ function App() {
                 </button>
 
                 <div className="indicadores-portada">
-                  {obras.map((obra, indice) => (
+                  {obrasPortada.map((obra, indice) => (
                     <button
                       type="button"
                       key={obra.id}
@@ -661,6 +724,18 @@ function App() {
               aria-expanded={comentariosVisibles}
             >
               <span className="icono-comentario" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className="boton-descargar"
+              onClick={() => descargarObra(obraSeleccionada)}
+              disabled={descargando === obraSeleccionada.id}
+              aria-label={`Descargar ${obraSeleccionada.titulo}`}
+            >
+              <span aria-hidden="true">
+                {descargando === obraSeleccionada.id ? "…" : "↓"}
+              </span>
             </button>
 
             <button
@@ -848,6 +923,17 @@ function App() {
             {obraPasarela.descripcion && (
               <p className="pasarela-descripcion">{obraPasarela.descripcion}</p>
             )}
+            <button
+              type="button"
+              className="pasarela-descargar"
+              onClick={() => descargarObra(obraPasarela)}
+              disabled={descargando === obraPasarela.id}
+            >
+              <span aria-hidden="true">↓</span>
+              {descargando === obraPasarela.id
+                ? "Preparando descarga..."
+                : "Descargar obra"}
+            </button>
           </aside>
 
           <div className="pasarela-controles">
