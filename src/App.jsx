@@ -41,6 +41,46 @@ const obtenerVisitanteId = () => {
   return nuevoId;
 };
 
+const convertirImagenAPng = (archivoOrigen) =>
+  new Promise((resolve, reject) => {
+    const imagen = new Image();
+    const urlOrigen = URL.createObjectURL(archivoOrigen);
+
+    imagen.onload = () => {
+      const canvas = document.createElement("canvas");
+      const contexto = canvas.getContext("2d");
+
+      if (!contexto) {
+        URL.revokeObjectURL(urlOrigen);
+        reject(new Error("El navegador no pudo convertir la imagen."));
+        return;
+      }
+
+      canvas.width = imagen.naturalWidth;
+      canvas.height = imagen.naturalHeight;
+      contexto.drawImage(imagen, 0, 0);
+      URL.revokeObjectURL(urlOrigen);
+
+      canvas.toBlob(
+        (archivoPng) => {
+          if (archivoPng) {
+            resolve(archivoPng);
+          } else {
+            reject(new Error("No fue posible crear el archivo PNG."));
+          }
+        },
+        "image/png",
+      );
+    };
+
+    imagen.onerror = () => {
+      URL.revokeObjectURL(urlOrigen);
+      reject(new Error("No se pudo leer la imagen para convertirla a PNG."));
+    };
+
+    imagen.src = urlOrigen;
+  });
+
 function App() {
   const [obras, setObras] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -446,21 +486,20 @@ function App() {
         throw new Error("No se pudo preparar la descarga.");
       }
 
-      const archivo = await respuesta.blob();
-      const urlTemporal = URL.createObjectURL(archivo);
+      const archivoOrigen = await respuesta.blob();
+      const archivoPng = await convertirImagenAPng(archivoOrigen);
+      const urlTemporal = URL.createObjectURL(archivoPng);
       const enlace = document.createElement("a");
       enlace.href = urlTemporal;
-      enlace.download = `${nombreArchivo}.webp`;
+      enlace.download = `${nombreArchivo}.png`;
       document.body.appendChild(enlace);
       enlace.click();
       enlace.remove();
       window.setTimeout(() => URL.revokeObjectURL(urlTemporal), 1000);
     } catch {
-      const enlace = document.createElement("a");
-      enlace.href = obra.imagen;
-      enlace.target = "_blank";
-      enlace.rel = "noopener noreferrer";
-      enlace.click();
+      window.alert(
+        "No fue posible convertir esta obra a PNG. Intenta nuevamente desde otro navegador.",
+      );
     } finally {
       setDescargando(null);
     }
