@@ -13,6 +13,15 @@ const formatearFecha = (fecha) => {
   }).format(new Date(`${fecha}T00:00:00Z`));
 };
 
+const formatearFechaComentario = (fecha) =>
+  new Intl.DateTimeFormat("es-CO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(fecha));
+
 const convertirObra = (obra) => ({
   ...obra,
   fecha: formatearFecha(obra.fecha_publicacion),
@@ -33,6 +42,12 @@ function App() {
   const [pasarelaActiva, setPasarelaActiva] = useState(false);
   const [indicePasarela, setIndicePasarela] = useState(0);
   const [pasarelaPausada, setPasarelaPausada] = useState(false);
+  const [comentariosVisibles, setComentariosVisibles] = useState(false);
+  const [comentarios, setComentarios] = useState([]);
+  const [cargandoComentarios, setCargandoComentarios] = useState(false);
+  const [enviandoComentario, setEnviandoComentario] = useState(false);
+  const [errorComentarios, setErrorComentarios] = useState("");
+  const [avisoComentario, setAvisoComentario] = useState("");
 
   const obraPortada = obras[indicePortada];
   const obraPasarela = obras[indicePasarela];
@@ -148,6 +163,108 @@ function App() {
   const abrirObra = (obra) => {
     setObraSeleccionada(obra);
     setInformacionVisible(false);
+    setComentariosVisibles(false);
+    setComentarios([]);
+    setErrorComentarios("");
+    setAvisoComentario("");
+  };
+
+  const cargarComentarios = async (obraId) => {
+    setCargandoComentarios(true);
+    setErrorComentarios("");
+
+    const { data, error: errorConsulta } = await supabase
+      .from("comentarios_obras")
+      .select("id, nombre, contenido, created_at")
+      .eq("obra_id", String(obraId))
+      .order("created_at", { ascending: true });
+
+    if (errorConsulta) {
+      setComentarios([]);
+      setErrorComentarios("No fue posible cargar los comentarios.");
+    } else {
+      setComentarios(data ?? []);
+    }
+
+    setCargandoComentarios(false);
+  };
+
+  const abrirComentarios = (obra) => {
+    setObraSeleccionada(obra);
+    setInformacionVisible(false);
+    setComentariosVisibles(true);
+    setAvisoComentario("");
+    cargarComentarios(obra.id);
+  };
+
+  const alternarComentarios = () => {
+    const siguienteEstado = !comentariosVisibles;
+    setComentariosVisibles(siguienteEstado);
+    setInformacionVisible(false);
+    setAvisoComentario("");
+
+    if (siguienteEstado && obraSeleccionada) {
+      cargarComentarios(obraSeleccionada.id);
+    }
+  };
+
+  const enviarComentario = async (evento) => {
+    evento.preventDefault();
+    setErrorComentarios("");
+    setAvisoComentario("");
+
+    const formulario = evento.currentTarget;
+    const datos = new FormData(formulario);
+    const nombre = String(datos.get("nombre") ?? "").trim();
+    const contenido = String(datos.get("contenido") ?? "").trim();
+    const sitioWeb = String(datos.get("sitio_web") ?? "").trim();
+
+    if (sitioWeb) return;
+
+    if (nombre.length < 2 || nombre.length > 60) {
+      setErrorComentarios("Escribe un nombre de entre 2 y 60 caracteres.");
+      return;
+    }
+
+    if (!contenido || contenido.length > 500) {
+      setErrorComentarios("El comentario debe tener entre 1 y 500 caracteres.");
+      return;
+    }
+
+    const ultimoEnvio = Number(
+      window.localStorage.getItem("pasarela-ultimo-comentario") ?? 0,
+    );
+
+    if (Date.now() - ultimoEnvio < 15000) {
+      setErrorComentarios("Espera unos segundos antes de publicar otro comentario.");
+      return;
+    }
+
+    setEnviandoComentario(true);
+
+    const { data, error: errorEnvio } = await supabase
+      .from("comentarios_obras")
+      .insert({
+        obra_id: String(obraSeleccionada.id),
+        nombre,
+        contenido,
+      })
+      .select("id, nombre, contenido, created_at")
+      .single();
+
+    if (errorEnvio) {
+      setErrorComentarios("No fue posible publicar el comentario. Intenta nuevamente.");
+    } else {
+      setComentarios((comentariosActuales) => [...comentariosActuales, data]);
+      window.localStorage.setItem(
+        "pasarela-ultimo-comentario",
+        String(Date.now()),
+      );
+      formulario.reset();
+      setAvisoComentario("Tu comentario se publicó correctamente.");
+    }
+
+    setEnviandoComentario(false);
   };
 
   const textoPublicaciones = `${obras.length} ${
@@ -320,6 +437,15 @@ function App() {
 
                     <button
                       type="button"
+                      className="boton-comentar"
+                      onClick={() => abrirComentarios(obra)}
+                      aria-label={`Comentar ${obra.titulo}`}
+                    >
+                      <span className="icono-comentario" aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
                       className={`boton-like ${
                         likes[obra.id] ? "activo" : ""
                       }`}
@@ -341,7 +467,7 @@ function App() {
 
       {obraSeleccionada && (
         <div
-          className="visor"
+          className={`visor ${comentariosVisibles ? "comentarios-abiertos" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-label={obraSeleccionada.titulo}
@@ -365,7 +491,10 @@ function App() {
               <button
                 type="button"
                 className="boton-info"
-                onClick={() => setInformacionVisible((visible) => !visible)}
+                onClick={() => {
+                  setComentariosVisibles(false);
+                  setInformacionVisible((visible) => !visible);
+                }}
                 aria-expanded={informacionVisible}
                 aria-label="Mostrar información de la obra"
               >
@@ -388,6 +517,16 @@ function App() {
 
             <button
               type="button"
+              className={`boton-comentar ${comentariosVisibles ? "activo" : ""}`}
+              onClick={alternarComentarios}
+              aria-label="Mostrar comentarios"
+              aria-expanded={comentariosVisibles}
+            >
+              <span className="icono-comentario" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
               className={`boton-like ${
                 likes[obraSeleccionada.id] ? "activo" : ""
               }`}
@@ -400,6 +539,92 @@ function App() {
               {likes[obraSeleccionada.id] ? "♥" : "♡"}
             </button>
           </div>
+
+          <aside
+            className={`comentarios-panel ${comentariosVisibles ? "visible" : ""}`}
+            aria-hidden={!comentariosVisibles}
+          >
+            <div className="comentarios-encabezado">
+              <div>
+                <span>CONVERSACIÓN</span>
+                <h2>Comentarios</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComentariosVisibles(false)}
+                aria-label="Cerrar comentarios"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="comentarios-lista" aria-live="polite">
+              {cargandoComentarios ? (
+                <p className="comentarios-estado">Cargando comentarios...</p>
+              ) : errorComentarios && comentarios.length === 0 ? (
+                <p className="comentarios-estado error">{errorComentarios}</p>
+              ) : comentarios.length === 0 ? (
+                <div className="comentarios-vacio">
+                  <strong>Sé la primera persona en comentar</strong>
+                  <p>Comparte lo que te inspira esta obra.</p>
+                </div>
+              ) : (
+                comentarios.map((comentario) => (
+                  <article className="comentario" key={comentario.id}>
+                    <div>
+                      <strong>{comentario.nombre}</strong>
+                      <time dateTime={comentario.created_at}>
+                        {formatearFechaComentario(comentario.created_at)}
+                      </time>
+                    </div>
+                    <p>{comentario.contenido}</p>
+                  </article>
+                ))
+              )}
+            </div>
+
+            <form className="comentario-formulario" onSubmit={enviarComentario}>
+              <label>
+                <span>Tu nombre</span>
+                <input
+                  name="nombre"
+                  type="text"
+                  minLength="2"
+                  maxLength="60"
+                  autoComplete="name"
+                  required
+                />
+              </label>
+
+              <label>
+                <span>Comentario</span>
+                <textarea
+                  name="contenido"
+                  rows="3"
+                  maxLength="500"
+                  required
+                />
+              </label>
+
+              <label className="campo-trampa" aria-hidden="true">
+                Sitio web
+                <input name="sitio_web" type="text" tabIndex="-1" autoComplete="off" />
+              </label>
+
+              {(errorComentarios || avisoComentario) && (
+                <p
+                  className={`comentario-mensaje ${errorComentarios ? "error" : "exito"}`}
+                  role="status"
+                >
+                  {errorComentarios || avisoComentario}
+                </p>
+              )}
+
+              <button type="submit" disabled={enviandoComentario}>
+                {enviandoComentario ? "Publicando..." : "Publicar comentario"}
+              </button>
+            </form>
+          </aside>
         </div>
       )}
 
