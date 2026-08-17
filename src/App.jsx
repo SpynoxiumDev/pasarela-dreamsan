@@ -30,12 +30,26 @@ const convertirObra = (obra) => ({
     .getPublicUrl(obra.imagen_path).data.publicUrl,
 });
 
+const obtenerVisitanteId = () => {
+  const clave = "pasarela-visitante-id";
+  const existente = window.localStorage.getItem(clave);
+
+  if (existente) return existente;
+
+  const nuevoId = crypto.randomUUID();
+  window.localStorage.setItem(clave, nuevoId);
+  return nuevoId;
+};
+
 function App() {
   const [obras, setObras] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [obraSeleccionada, setObraSeleccionada] = useState(null);
   const [likes, setLikes] = useState({});
+  const [conteosLikes, setConteosLikes] = useState({});
+  const [likesProcesando, setLikesProcesando] = useState({});
+  const [visitanteId] = useState(obtenerVisitanteId);
   const [informacionVisible, setInformacionVisible] = useState(false);
   const [infoTarjetaVisible, setInfoTarjetaVisible] = useState(null);
   const [indicePortada, setIndicePortada] = useState(0);
@@ -48,6 +62,9 @@ function App() {
   const [enviandoComentario, setEnviandoComentario] = useState(false);
   const [errorComentarios, setErrorComentarios] = useState("");
   const [avisoComentario, setAvisoComentario] = useState("");
+  const [likesComentarios, setLikesComentarios] = useState({});
+  const [conteosLikesComentarios, setConteosLikesComentarios] = useState({});
+  const [likesComentariosProcesando, setLikesComentariosProcesando] = useState({});
 
   const obraPortada = obras[indicePortada];
   const obraPasarela = obras[indicePasarela];
@@ -71,7 +88,29 @@ function App() {
         setError("No fue posible cargar la galería. Intenta nuevamente.");
         setObras([]);
       } else {
-        setObras((data ?? []).map(convertirObra));
+        const obrasCargadas = (data ?? []).map(convertirObra);
+        setObras(obrasCargadas);
+
+        if (obrasCargadas.length > 0) {
+          const { data: resumenLikes } = await supabase.rpc("obtener_likes", {
+            p_obras: obrasCargadas.map((obra) => String(obra.id)),
+            p_visitante_id: visitanteId,
+          });
+
+          setLikes(
+            Object.fromEntries(
+              (resumenLikes ?? []).map((fila) => [fila.obra_id, fila.activo]),
+            ),
+          );
+          setConteosLikes(
+            Object.fromEntries(
+              (resumenLikes ?? []).map((fila) => [
+                fila.obra_id,
+                Number(fila.total),
+              ]),
+            ),
+          );
+        }
       }
 
       setIndicePortada(0);
@@ -79,7 +118,7 @@ function App() {
     };
 
     cargarObras();
-  }, []);
+  }, [visitanteId]);
 
   useEffect(() => {
     if (obras.length <= 1) return undefined;
@@ -153,11 +192,30 @@ function App() {
     setPasarelaActiva(true);
   };
 
-  const darLike = (id) => {
-    setLikes((estadoActual) => ({
-      ...estadoActual,
-      [id]: !estadoActual[id],
-    }));
+  const darLike = async (id) => {
+    if (likesProcesando[id]) return;
+
+    setLikesProcesando((estadoActual) => ({ ...estadoActual, [id]: true }));
+
+    const { data, error: errorLike } = await supabase.rpc("alternar_like", {
+      p_obra_id: String(id),
+      p_visitante_id: visitanteId,
+    });
+
+    const resultado = Array.isArray(data) ? data[0] : data;
+
+    if (!errorLike && resultado) {
+      setLikes((estadoActual) => ({
+        ...estadoActual,
+        [id]: resultado.activo,
+      }));
+      setConteosLikes((estadoActual) => ({
+        ...estadoActual,
+        [id]: Number(resultado.total),
+      }));
+    }
+
+    setLikesProcesando((estadoActual) => ({ ...estadoActual, [id]: false }));
   };
 
   const abrirObra = (obra) => {
@@ -175,7 +233,9 @@ function App() {
 
     const { data, error: errorConsulta } = await supabase
       .from("comentarios_obras")
-      .select("id, nombre, contenido, created_at")
+      .select(
+        "id, nombre, contenido, created_at, respuesta_admin, respondido_at",
+      )
       .eq("obra_id", String(obraId))
       .order("created_at", { ascending: true });
 
@@ -183,7 +243,38 @@ function App() {
       setComentarios([]);
       setErrorComentarios("No fue posible cargar los comentarios.");
     } else {
-      setComentarios(data ?? []);
+      const comentariosCargados = data ?? [];
+      setComentarios(comentariosCargados);
+
+      if (comentariosCargados.length > 0) {
+        const { data: resumenComentarios } = await supabase.rpc(
+          "obtener_likes_comentarios",
+          {
+            p_comentarios: comentariosCargados.map((comentario) => comentario.id),
+            p_visitante_id: visitanteId,
+          },
+        );
+
+        setLikesComentarios(
+          Object.fromEntries(
+            (resumenComentarios ?? []).map((fila) => [
+              fila.comentario_id,
+              fila.activo,
+            ]),
+          ),
+        );
+        setConteosLikesComentarios(
+          Object.fromEntries(
+            (resumenComentarios ?? []).map((fila) => [
+              fila.comentario_id,
+              Number(fila.total),
+            ]),
+          ),
+        );
+      } else {
+        setLikesComentarios({});
+        setConteosLikesComentarios({});
+      }
     }
 
     setCargandoComentarios(false);
@@ -249,13 +340,23 @@ function App() {
         nombre,
         contenido,
       })
-      .select("id, nombre, contenido, created_at")
+      .select(
+        "id, nombre, contenido, created_at, respuesta_admin, respondido_at",
+      )
       .single();
 
     if (errorEnvio) {
       setErrorComentarios("No fue posible publicar el comentario. Intenta nuevamente.");
     } else {
       setComentarios((comentariosActuales) => [...comentariosActuales, data]);
+      setLikesComentarios((estadoActual) => ({
+        ...estadoActual,
+        [data.id]: false,
+      }));
+      setConteosLikesComentarios((estadoActual) => ({
+        ...estadoActual,
+        [data.id]: 0,
+      }));
       window.localStorage.setItem(
         "pasarela-ultimo-comentario",
         String(Date.now()),
@@ -265,6 +366,41 @@ function App() {
     }
 
     setEnviandoComentario(false);
+  };
+
+  const darLikeComentario = async (comentarioId) => {
+    if (likesComentariosProcesando[comentarioId]) return;
+
+    setLikesComentariosProcesando((estadoActual) => ({
+      ...estadoActual,
+      [comentarioId]: true,
+    }));
+
+    const { data, error: errorLike } = await supabase.rpc(
+      "alternar_like_comentario",
+      {
+        p_comentario_id: comentarioId,
+        p_visitante_id: visitanteId,
+      },
+    );
+
+    const resultado = Array.isArray(data) ? data[0] : data;
+
+    if (!errorLike && resultado) {
+      setLikesComentarios((estadoActual) => ({
+        ...estadoActual,
+        [comentarioId]: resultado.activo,
+      }));
+      setConteosLikesComentarios((estadoActual) => ({
+        ...estadoActual,
+        [comentarioId]: Number(resultado.total),
+      }));
+    }
+
+    setLikesComentariosProcesando((estadoActual) => ({
+      ...estadoActual,
+      [comentarioId]: false,
+    }));
   };
 
   const textoPublicaciones = `${obras.length} ${
@@ -450,12 +586,14 @@ function App() {
                         likes[obra.id] ? "activo" : ""
                       }`}
                       onClick={() => darLike(obra.id)}
+                      disabled={Boolean(likesProcesando[obra.id])}
                       aria-label={
                         likes[obra.id] ? "Quitar Me gusta" : "Me gusta"
                       }
                       aria-pressed={Boolean(likes[obra.id])}
                     >
-                      {likes[obra.id] ? "♥" : "♡"}
+                      <span aria-hidden="true">{likes[obra.id] ? "♥" : "♡"}</span>
+                      <small>{conteosLikes[obra.id] ?? 0}</small>
                     </button>
                   </div>
                 </article>
@@ -531,12 +669,16 @@ function App() {
                 likes[obraSeleccionada.id] ? "activo" : ""
               }`}
               onClick={() => darLike(obraSeleccionada.id)}
+              disabled={Boolean(likesProcesando[obraSeleccionada.id])}
               aria-label={
                 likes[obraSeleccionada.id] ? "Quitar Me gusta" : "Me gusta"
               }
               aria-pressed={Boolean(likes[obraSeleccionada.id])}
             >
-              {likes[obraSeleccionada.id] ? "♥" : "♡"}
+              <span aria-hidden="true">
+                {likes[obraSeleccionada.id] ? "♥" : "♡"}
+              </span>
+              <small>{conteosLikes[obraSeleccionada.id] ?? 0}</small>
             </button>
           </div>
 
@@ -578,6 +720,43 @@ function App() {
                       </time>
                     </div>
                     <p>{comentario.contenido}</p>
+
+                    <div className="comentario-pie">
+                      <button
+                        type="button"
+                        className={
+                          likesComentarios[comentario.id] ? "activo" : ""
+                        }
+                        disabled={Boolean(
+                          likesComentariosProcesando[comentario.id],
+                        )}
+                        onClick={() => darLikeComentario(comentario.id)}
+                        aria-label={
+                          likesComentarios[comentario.id]
+                            ? "Quitar Me gusta del comentario"
+                            : "Me gusta este comentario"
+                        }
+                      >
+                        <span aria-hidden="true">
+                          {likesComentarios[comentario.id] ? "♥" : "♡"}
+                        </span>
+                        {conteosLikesComentarios[comentario.id] ?? 0}
+                      </button>
+                    </div>
+
+                    {comentario.respuesta_admin && (
+                      <div className="respuesta-dreamsan">
+                        <div>
+                          <strong>DreamSan</strong>
+                          {comentario.respondido_at && (
+                            <time dateTime={comentario.respondido_at}>
+                              {formatearFechaComentario(comentario.respondido_at)}
+                            </time>
+                          )}
+                        </div>
+                        <p>{comentario.respuesta_admin}</p>
+                      </div>
+                    )}
                   </article>
                 ))
               )}
