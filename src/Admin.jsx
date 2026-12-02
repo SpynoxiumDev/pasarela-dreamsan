@@ -11,6 +11,10 @@ const VERSION_PANEL =
 
 const CATEGORIAS_OBRA = ["Ilustración", "Fotografía", "Arte Digital"];
 
+const AUDIO_DEDICATORIA = "/dedicatoria.mp3";
+const AUDIO_INICIO_SEG = 0; // Segundo donde empieza el fragmento (ej. 35)
+const AUDIO_FIN_SEG = null; // Segundo donde termina (ej. 75), o null para toda la pista
+
 const FORMATOS_PERMITIDOS = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -89,6 +93,33 @@ function IconoImagen() {
       <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Z" />
       <path d="m5 17 4.2-4.2a1 1 0 0 1 1.4 0l2.2 2.2 1.7-1.7a1 1 0 0 1 1.4 0L20 17.4" />
       <circle cx="15.8" cy="8.2" r="1.7" />
+    </svg>
+  );
+}
+
+function EsquinaGotica({ posicion }) {
+  return (
+    <svg
+      className={`esquina-gotica ${posicion}`}
+      viewBox="0 0 80 80"
+      aria-hidden="true"
+    >
+      <path d="M4 76V16C4 9 9 4 16 4H76" strokeWidth="1.4" />
+      <path
+        d="M10 70V22C10 15 15 10 22 10H70"
+        strokeWidth="0.8"
+        opacity="0.6"
+      />
+      <path d="M16 4C16 14 26 16 26 26C16 26 14 16 4 16" strokeWidth="1.1" />
+      <path
+        d="M26 26C32 20 40 20 46 14M26 26C20 32 20 40 14 46"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M36 4C34 10 38 14 44 10M4 36C10 34 14 38 10 44"
+        strokeWidth="0.9"
+      />
+      <circle cx="15" cy="15" r="2.2" fill="currentColor" />
     </svg>
   );
 }
@@ -1151,6 +1182,7 @@ function FormularioObra({ onObraCreada }) {
 }
 
 function Admin() {
+  const audioDedicatoriaRef = useRef(null);
   const [sesion, setSesion] = useState(null);
   const [verificando, setVerificando] = useState(true);
   const [correo, setCorreo] = useState("");
@@ -1159,6 +1191,59 @@ function Admin() {
   const [mensaje, setMensaje] = useState("");
   const [vistaPanel, setVistaPanel] = useState("obras");
   const [actualizacionObras, setActualizacionObras] = useState(0);
+  const [dedicatoriaAbierta, setDedicatoriaAbierta] = useState(false);
+  const [audioSonando, setAudioSonando] = useState(false);
+
+  const abrirDedicatoria = () => {
+    setDedicatoriaAbierta(true);
+    const audio = audioDedicatoriaRef.current;
+    if (!audio) return;
+
+    audio.currentTime = AUDIO_INICIO_SEG;
+    audio.volume = 0.45;
+    audio
+      .play()
+      .then(() => setAudioSonando(true))
+      .catch(() => setAudioSonando(false));
+  };
+
+  const cerrarDedicatoria = () => {
+    setDedicatoriaAbierta(false);
+    const audio = audioDedicatoriaRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = AUDIO_INICIO_SEG;
+    }
+    setAudioSonando(false);
+  };
+
+  const alternarAudioDedicatoria = () => {
+    const audio = audioDedicatoriaRef.current;
+    if (!audio) return;
+
+    if (audio.paused) {
+      if (AUDIO_FIN_SEG && audio.currentTime >= AUDIO_FIN_SEG) {
+        audio.currentTime = AUDIO_INICIO_SEG;
+      }
+      audio
+        .play()
+        .then(() => setAudioSonando(true))
+        .catch(() => setAudioSonando(false));
+    } else {
+      audio.pause();
+      setAudioSonando(false);
+    }
+  };
+
+  const controlarBucleAudio = () => {
+    const audio = audioDedicatoriaRef.current;
+    if (!audio) return;
+
+    if (AUDIO_FIN_SEG && audio.currentTime >= AUDIO_FIN_SEG) {
+      audio.currentTime = AUDIO_INICIO_SEG;
+      audio.play().catch(() => {});
+    }
+  };
 
   useEffect(() => {
     let componenteActivo = true;
@@ -1186,6 +1271,24 @@ function Admin() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!dedicatoriaAbierta) return undefined;
+
+    const cerrarConEscape = (evento) => {
+      if (evento.key === "Escape") {
+        cerrarDedicatoria();
+      }
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", cerrarConEscape);
+
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", cerrarConEscape);
+    };
+  }, [dedicatoriaAbierta]);
 
   const iniciarSesion = async (evento) => {
     evento.preventDefault();
@@ -1240,6 +1343,13 @@ function Admin() {
             </div>
 
             <div className="acciones-panel">
+              <button
+                className="boton-dedicatoria"
+                type="button"
+                onClick={abrirDedicatoria}
+              >
+                Dedicatoria
+              </button>
               <a href="/">Ver galería</a>
               <button
                 className="boton-sesion"
@@ -1288,6 +1398,112 @@ function Admin() {
             />
           )}
         </section>
+
+        <audio
+          ref={audioDedicatoriaRef}
+          src={AUDIO_DEDICATORIA}
+          loop
+          preload="auto"
+          onTimeUpdate={controlarBucleAudio}
+        />
+
+        {dedicatoriaAbierta && (
+          <div
+            className="modal-dedicatoria"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-dedicatoria"
+            onClick={cerrarDedicatoria}
+          >
+            <article
+              className="carta-gotica"
+              onClick={(evento) => evento.stopPropagation()}
+            >
+              <button
+                className="carta-gotica-audio"
+                type="button"
+                onClick={alternarAudioDedicatoria}
+                aria-label={
+                  audioSonando ? "Pausar música" : "Reproducir música"
+                }
+                title={audioSonando ? "Pausar música" : "Reproducir música"}
+              >
+                {audioSonando ? "♪" : "✕♪"}
+              </button>
+
+              <button
+                className="carta-gotica-cerrar"
+                type="button"
+                onClick={cerrarDedicatoria}
+                aria-label="Cerrar dedicatoria"
+              >
+                ×
+              </button>
+
+              <div className="carta-gotica-marco">
+                <EsquinaGotica posicion="esquina-si" />
+                <EsquinaGotica posicion="esquina-sd" />
+                <EsquinaGotica posicion="esquina-ii" />
+                <EsquinaGotica posicion="esquina-id" />
+
+                <span className="carta-ornamento" aria-hidden="true">
+                  ✦ ─── ❦ ─── ✦
+                </span>
+                <h2 id="titulo-dedicatoria">Para Camila</h2>
+
+                <div className="carta-gotica-cuerpo">
+                  <p>
+                    La tinta con la que te escribo tiene la misma espesura que la
+                    niebla que cae cuando muere la medianoche, pero dudo que
+                    logre hacerle justicia a la única calidez que este cuerpo mío
+                    aún es capaz de recordar.
+                  </p>
+                  <p>
+                    Camila, existe una melancolía dulce y fatal en quererte. Es
+                    como caminar bajo una lluvia interminable y gris, sabiendo
+                    que el frío cala hasta los huesos, pero sintiendo que cada
+                    gota es una caricia tuya. En un mundo que parece desmoronarse
+                    en silencio, amar se siente como un pecado hermoso, una
+                    condena que acepto con los ojos cerrados. Eres la flor pálida
+                    que insiste en brotar entre las ruinas, la única melodía
+                    capaz de silenciar el ruido de mis propias sombras.
+                  </p>
+                  <p>
+                    Dicen que la oscuridad lo consume todo, pero no conocen la
+                    fuerza de un corazón que late al borde del abismo. Lo que
+                    siento por ti tiene el peso de lo eterno y la fragilidad de
+                    un suspiro: es una devoción que duele de tan intensa, como si
+                    nuestras almas llevaran siglos buscándose entre la bruma y el
+                    invierno. Y sin importar en cuántas vidas me toque despertar,
+                    ni cuántas cosas o personas intenten reclamar mi tiempo a la
+                    vez, tú siempre serás mi primera y única elección por encima
+                    de todo y de todos. El resto del mundo es apenas un murmullo
+                    lejano comparado con tu presencia; si el cielo decidiera
+                    desplomarse hoy mismo, me bastaría con sostener tu mano
+                    mientras todo se apaga, sabiendo que en tu mirada encontré mi
+                    único refugio.
+                  </p>
+                  <p>
+                    No esperes de mí promesas luminosas ni días sin tormenta,
+                    porque mi naturaleza siempre ha pertenecido a la penumbra.
+                    Pero ten la certeza de que, incluso cuando las luces se
+                    extingan y solo quede el eco de nuestras voces en la
+                    oscuridad, mi amor seguirá ardiendo por ti más allá de la
+                    muerte.
+                  </p>
+                </div>
+
+                <footer className="carta-gotica-firma">
+                  <p>Tuyo, en esta vida y en las sombras que vengan,</p>
+                  <strong>Alejo</strong>
+                  <span className="sello-lacre" aria-hidden="true">
+                    A
+                  </span>
+                </footer>
+              </div>
+            </article>
+          </div>
+        )}
       </main>
     );
   }
