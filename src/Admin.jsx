@@ -1189,6 +1189,11 @@ function Admin() {
   const [contrasena, setContrasena] = useState("");
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [modoRecuperar, setModoRecuperar] = useState(false);
+  const [cambiandoContrasena, setCambiandoContrasena] = useState(false);
+  const [nuevaContrasena, setNuevaContrasena] = useState("");
+  const [confirmarContrasena, setConfirmarContrasena] = useState("");
+  const [avisoRecuperacion, setAvisoRecuperacion] = useState("");
   const [vistaPanel, setVistaPanel] = useState("obras");
   const [actualizacionObras, setActualizacionObras] = useState(0);
   const [dedicatoriaAbierta, setDedicatoriaAbierta] = useState(false);
@@ -1261,9 +1266,16 @@ function Admin() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_evento, nuevaSesion) => {
+    } = supabase.auth.onAuthStateChange((evento, nuevaSesion) => {
       setSesion(nuevaSesion);
       setVerificando(false);
+
+      if (evento === "PASSWORD_RECOVERY") {
+        setCambiandoContrasena(true);
+        setModoRecuperar(false);
+        setMensaje("");
+        setAvisoRecuperacion("");
+      }
     });
 
     return () => {
@@ -1294,6 +1306,7 @@ function Admin() {
     evento.preventDefault();
     setCargando(true);
     setMensaje("");
+    setAvisoRecuperacion("");
 
     const { data, error } = await supabase.auth.signInWithPassword({
       email: correo,
@@ -1318,6 +1331,60 @@ function Admin() {
     setCargando(false);
   };
 
+  const enviarRecuperacion = async (evento) => {
+    evento.preventDefault();
+    setCargando(true);
+    setMensaje("");
+    setAvisoRecuperacion("");
+
+    const { error } = await supabase.auth.resetPasswordForEmail(correo.trim(), {
+      redirectTo: `${window.location.origin}/admin`,
+    });
+
+    if (error) {
+      setMensaje(`No se pudo enviar el correo: ${error.message}`);
+    } else {
+      setAvisoRecuperacion(
+        "Te enviamos un enlace a tu correo para restablecer tu contraseña. Revisa también spam.",
+      );
+    }
+
+    setCargando(false);
+  };
+
+  const guardarNuevaContrasena = async (evento) => {
+    evento.preventDefault();
+    setMensaje("");
+    setAvisoRecuperacion("");
+
+    if (nuevaContrasena.length < 6) {
+      setMensaje("La contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+
+    if (nuevaContrasena !== confirmarContrasena) {
+      setMensaje("Las contraseñas no coinciden.");
+      return;
+    }
+
+    setCargando(true);
+
+    const { error } = await supabase.auth.updateUser({
+      password: nuevaContrasena,
+    });
+
+    if (error) {
+      setMensaje(`No se pudo actualizar la contraseña: ${error.message}`);
+    } else {
+      setNuevaContrasena("");
+      setConfirmarContrasena("");
+      setCambiandoContrasena(false);
+      setAvisoRecuperacion("Contraseña actualizada correctamente.");
+    }
+
+    setCargando(false);
+  };
+
   const cerrarSesion = async () => {
     await supabase.auth.signOut();
   };
@@ -1326,6 +1393,54 @@ function Admin() {
     return (
       <main className="admin">
         <p className="admin-cargando">Verificando sesión...</p>
+      </main>
+    );
+  }
+
+  if (cambiandoContrasena) {
+    return (
+      <main className="admin">
+        <section className="admin-login">
+          <span className="admin-etiqueta">SEGURIDAD</span>
+          <h1>Nueva contraseña</h1>
+          <p>Escribe tu nueva contraseña para volver a entrar al panel.</p>
+
+          <form onSubmit={guardarNuevaContrasena}>
+            <label>
+              Nueva contraseña
+              <input
+                type="password"
+                value={nuevaContrasena}
+                onChange={(evento) => setNuevaContrasena(evento.target.value)}
+                placeholder="Mínimo 6 caracteres"
+                minLength="6"
+                autoComplete="new-password"
+                required
+              />
+            </label>
+
+            <label>
+              Confirmar contraseña
+              <input
+                type="password"
+                value={confirmarContrasena}
+                onChange={(evento) =>
+                  setConfirmarContrasena(evento.target.value)
+                }
+                placeholder="Repite la contraseña"
+                minLength="6"
+                autoComplete="new-password"
+                required
+              />
+            </label>
+
+            {mensaje && <p className="admin-error">{mensaje}</p>}
+
+            <button type="submit" disabled={cargando}>
+              {cargando ? "Guardando..." : "Guardar nueva contraseña"}
+            </button>
+          </form>
+        </section>
       </main>
     );
   }
@@ -1511,43 +1626,99 @@ function Admin() {
   return (
     <main className="admin">
       <section className="admin-login">
-        <span className="admin-etiqueta">PANEL PRIVADO</span>
+        <span className="admin-etiqueta">
+          {modoRecuperar ? "RECUPERAR ACCESO" : "PANEL PRIVADO"}
+        </span>
         <h1>DreamSan</h1>
         <p>
-          Inicia sesión para publicar y administrar las obras de Pasarela Mila.
+          {modoRecuperar
+            ? "Ingresa tu correo y te enviaremos un enlace para crear una nueva contraseña."
+            : "Inicia sesión para publicar y administrar las obras de Pasarela Mila."}
         </p>
 
-        <form onSubmit={iniciarSesion}>
-          <label>
-            Correo electrónico
-            <input
-              type="email"
-              value={correo}
-              onChange={(evento) => setCorreo(evento.target.value)}
-              placeholder="correo@ejemplo.com"
-              autoComplete="email"
-              required
-            />
-          </label>
+        {modoRecuperar ? (
+          <form onSubmit={enviarRecuperacion}>
+            <label>
+              Correo electrónico
+              <input
+                type="email"
+                value={correo}
+                onChange={(evento) => setCorreo(evento.target.value)}
+                placeholder="correo@ejemplo.com"
+                autoComplete="email"
+                required
+              />
+            </label>
 
-          <label>
-            Contraseña
-            <input
-              type="password"
-              value={contrasena}
-              onChange={(evento) => setContrasena(evento.target.value)}
-              placeholder="••••••••"
-              autoComplete="current-password"
-              required
-            />
-          </label>
+            {mensaje && <p className="admin-error">{mensaje}</p>}
+            {avisoRecuperacion && (
+              <p className="formulario-mensaje exito">{avisoRecuperacion}</p>
+            )}
 
-          {mensaje && <p className="admin-error">{mensaje}</p>}
+            <button type="submit" disabled={cargando}>
+              {cargando ? "Enviando..." : "Enviar enlace de recuperación"}
+            </button>
 
-          <button type="submit" disabled={cargando}>
-            {cargando ? "Ingresando..." : "Iniciar sesión"}
-          </button>
-        </form>
+            <button
+              type="button"
+              className="boton-enlace-admin"
+              onClick={() => {
+                setModoRecuperar(false);
+                setMensaje("");
+                setAvisoRecuperacion("");
+              }}
+            >
+              Volver a iniciar sesión
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={iniciarSesion}>
+            <label>
+              Correo electrónico
+              <input
+                type="email"
+                value={correo}
+                onChange={(evento) => setCorreo(evento.target.value)}
+                placeholder="correo@ejemplo.com"
+                autoComplete="email"
+                required
+              />
+            </label>
+
+            <label>
+              Contraseña
+              <input
+                type="password"
+                value={contrasena}
+                onChange={(evento) => setContrasena(evento.target.value)}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+
+            {mensaje && <p className="admin-error">{mensaje}</p>}
+            {avisoRecuperacion && (
+              <p className="formulario-mensaje exito">{avisoRecuperacion}</p>
+            )}
+
+            <button type="submit" disabled={cargando}>
+              {cargando ? "Ingresando..." : "Iniciar sesión"}
+            </button>
+
+            <button
+              type="button"
+              className="boton-enlace-admin"
+              onClick={() => {
+                setModoRecuperar(true);
+                setMensaje("");
+                setAvisoRecuperacion("");
+              }}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+          </form>
+        )}
 
         <a href="/">← Volver a la galería</a>
       </section>

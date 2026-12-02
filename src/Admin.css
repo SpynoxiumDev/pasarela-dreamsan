@@ -96,6 +96,22 @@
   cursor: pointer;
 }
 
+.admin-login .boton-enlace-admin {
+  margin-top: 0;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: #a9a9ae;
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.admin-login .boton-enlace-admin:hover {
+  color: #ffffff;
+}
+
 .admin-login > a {
   margin-top: 28px;
   display: inline-block;
