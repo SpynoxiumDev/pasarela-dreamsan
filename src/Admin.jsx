@@ -7,7 +7,9 @@ const MAXIMO_IMAGEN = 30 * 1024 * 1024;
 const LADO_MAXIMO_WEBP = 3840;
 const CALIDAD_WEBP = 0.9;
 const VERSION_PANEL =
-  "v2.3 · Ilustración digital · WebP automático · máximo 30 MB";
+  "v3.3 · Obras · categorías · comentarios · likes";
+
+const CATEGORIAS_OBRA = ["Ilustración", "Fotografía", "Arte Digital"];
 
 const FORMATOS_PERMITIDOS = {
   "image/jpeg": "jpg",
@@ -98,6 +100,7 @@ function GestorObras({ actualizacion }) {
   const [obraEditando, setObraEditando] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const [eliminando, setEliminando] = useState(null);
+  const [conteosLikes, setConteosLikes] = useState({});
 
   const cargarObras = async () => {
     setCargando(true);
@@ -111,7 +114,24 @@ function GestorObras({ actualizacion }) {
     if (errorConsulta) {
       setError(`No se pudieron cargar las obras: ${errorConsulta.message}`);
     } else {
-      setObras(data ?? []);
+      const obrasCargadas = data ?? [];
+      setObras(obrasCargadas);
+
+      if (obrasCargadas.length > 0) {
+        const { data: resumenLikes } = await supabase.rpc("obtener_likes", {
+          p_obras: obrasCargadas.map((obra) => String(obra.id)),
+          p_visitante_id: DREAMSAN_UID,
+        });
+
+        setConteosLikes(
+          Object.fromEntries(
+            (resumenLikes ?? []).map((fila) => [
+              fila.obra_id,
+              Number(fila.total),
+            ]),
+          ),
+        );
+      }
     }
 
     setCargando(false);
@@ -217,6 +237,7 @@ function GestorObras({ actualizacion }) {
 
     const cambios = {
       titulo: String(datos.get("titulo")).trim(),
+      categoria: String(datos.get("categoria") || "Ilustración"),
       descripcion: String(datos.get("descripcion")).trim(),
       fecha_publicacion: datos.get("fecha_publicacion"),
       publicada: datos.get("publicada") === "on",
@@ -264,6 +285,30 @@ function GestorObras({ actualizacion }) {
 
     setEliminando(obra.id);
     setError("");
+
+    const { error: errorLikes } = await supabase
+      .from("likes_obras")
+      .delete()
+      .eq("obra_id", String(obra.id));
+
+    if (errorLikes) {
+      setError(`No se pudieron eliminar los likes de la obra: ${errorLikes.message}`);
+      setEliminando(null);
+      return;
+    }
+
+    const { error: errorComentarios } = await supabase
+      .from("comentarios_obras")
+      .delete()
+      .eq("obra_id", String(obra.id));
+
+    if (errorComentarios) {
+      setError(
+        `No se pudieron eliminar los comentarios de la obra: ${errorComentarios.message}`,
+      );
+      setEliminando(null);
+      return;
+    }
 
     const { error: errorEliminacion } = await supabase
       .from("obras")
@@ -336,6 +381,9 @@ function GestorObras({ actualizacion }) {
                   <span className={obra.publicada ? "publicada" : "borrador"}>
                     {obra.publicada ? "Publicada" : "Borrador"}
                   </span>
+                  <span className="categoria-badge">
+                    {obra.categoria || "Ilustración"}
+                  </span>
                   {obra.destacada && <span className="destacada">Destacada</span>}
                 </div>
               </div>
@@ -344,6 +392,9 @@ function GestorObras({ actualizacion }) {
                 <div>
                   <h3>{obra.titulo}</h3>
                   <p>{obra.descripcion || "Sin descripción"}</p>
+                  <span className="likes-obra-admin">
+                    ♥ {conteosLikes[String(obra.id)] ?? 0} Me gusta
+                  </span>
                 </div>
 
                 <div className="acciones-obra">
@@ -413,6 +464,21 @@ function GestorObras({ actualizacion }) {
               </label>
 
               <label className="campo campo-completo">
+                <span>Categoría</span>
+                <select
+                  name="categoria"
+                  defaultValue={obraEditando.categoria || "Ilustración"}
+                  required
+                >
+                  {CATEGORIAS_OBRA.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="campo campo-completo">
                 <span>Descripción</span>
                 <textarea
                   name="descripcion"
@@ -473,6 +539,261 @@ function GestorObras({ actualizacion }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function GestorComentarios() {
+  const [comentarios, setComentarios] = useState([]);
+  const [titulosObras, setTitulosObras] = useState({});
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+  const [eliminando, setEliminando] = useState(null);
+  const [conteosLikes, setConteosLikes] = useState({});
+  const [respuestas, setRespuestas] = useState({});
+  const [guardandoRespuesta, setGuardandoRespuesta] = useState(null);
+
+  useEffect(() => {
+    let componenteActivo = true;
+
+    const cargarComentarios = async () => {
+      setCargando(true);
+      setError("");
+
+      const [respuestaComentarios, respuestaObras] = await Promise.all([
+        supabase
+          .from("comentarios_obras")
+          .select(
+            "id, obra_id, nombre, contenido, created_at, respuesta_admin, respondido_at",
+          )
+          .order("created_at", { ascending: false }),
+        supabase.from("obras").select("id, titulo"),
+      ]);
+
+      if (!componenteActivo) return;
+
+      if (respuestaComentarios.error) {
+        setError(
+          `No se pudieron cargar los comentarios: ${respuestaComentarios.error.message}`,
+        );
+        setComentarios([]);
+      } else {
+        const comentariosCargados = respuestaComentarios.data ?? [];
+        setComentarios(comentariosCargados);
+
+        if (comentariosCargados.length > 0) {
+          const { data: resumenLikes } = await supabase.rpc(
+            "obtener_likes_comentarios",
+            {
+              p_comentarios: comentariosCargados.map(
+                (comentario) => comentario.id,
+              ),
+              p_visitante_id: DREAMSAN_UID,
+            },
+          );
+
+          if (componenteActivo) {
+            setConteosLikes(
+              Object.fromEntries(
+                (resumenLikes ?? []).map((fila) => [
+                  fila.comentario_id,
+                  Number(fila.total),
+                ]),
+              ),
+            );
+          }
+        }
+      }
+
+      if (!respuestaObras.error) {
+        setTitulosObras(
+          Object.fromEntries(
+            (respuestaObras.data ?? []).map((obra) => [String(obra.id), obra.titulo]),
+          ),
+        );
+      }
+
+      setCargando(false);
+    };
+
+    cargarComentarios();
+
+    return () => {
+      componenteActivo = false;
+    };
+  }, []);
+
+  const eliminarComentario = async (comentario) => {
+    const confirmado = window.confirm(
+      `¿Eliminar el comentario de ${comentario.nombre}?`,
+    );
+
+    if (!confirmado) return;
+
+    setEliminando(comentario.id);
+    setError("");
+
+    const { error: errorEliminacion } = await supabase
+      .from("comentarios_obras")
+      .delete()
+      .eq("id", comentario.id);
+
+    if (errorEliminacion) {
+      setError(`No se pudo eliminar el comentario: ${errorEliminacion.message}`);
+    } else {
+      setComentarios((comentariosActuales) =>
+        comentariosActuales.filter(
+          (comentarioActual) => comentarioActual.id !== comentario.id,
+        ),
+      );
+    }
+
+    setEliminando(null);
+  };
+
+  const formatearFechaComentario = (fecha) =>
+    new Intl.DateTimeFormat("es-CO", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date(fecha));
+
+  const guardarRespuesta = async (comentario) => {
+    const respuesta = String(
+      respuestas[comentario.id] ?? comentario.respuesta_admin ?? "",
+    ).trim();
+
+    if (respuesta.length > 1000) {
+      setError("La respuesta no puede superar los 1000 caracteres.");
+      return;
+    }
+
+    setGuardandoRespuesta(comentario.id);
+    setError("");
+
+    const respondidoAt = respuesta ? new Date().toISOString() : null;
+    const { data, error: errorRespuesta } = await supabase
+      .from("comentarios_obras")
+      .update({
+        respuesta_admin: respuesta || null,
+        respondido_at: respondidoAt,
+      })
+      .eq("id", comentario.id)
+      .select(
+        "id, obra_id, nombre, contenido, created_at, respuesta_admin, respondido_at",
+      )
+      .single();
+
+    if (errorRespuesta) {
+      setError(`No se pudo guardar la respuesta: ${errorRespuesta.message}`);
+    } else {
+      setComentarios((comentariosActuales) =>
+        comentariosActuales.map((comentarioActual) =>
+          comentarioActual.id === data.id ? data : comentarioActual,
+        ),
+      );
+      setRespuestas((estadoActual) => ({
+        ...estadoActual,
+        [comentario.id]: data.respuesta_admin ?? "",
+      }));
+    }
+
+    setGuardandoRespuesta(null);
+  };
+
+  return (
+    <section className="gestor-obras gestor-comentarios">
+      <div className="gestor-encabezado">
+        <div>
+          <span className="admin-etiqueta">COMUNIDAD</span>
+          <h2>Administrar comentarios</h2>
+        </div>
+        <p>
+          {comentarios.length}{" "}
+          {comentarios.length === 1 ? "comentario" : "comentarios"}
+        </p>
+      </div>
+
+      {error && (
+        <p className="formulario-mensaje error mensaje-gestor" role="alert">
+          {error}
+        </p>
+      )}
+
+      {cargando ? (
+        <div className="comentarios-admin-vacio">Cargando comentarios...</div>
+      ) : comentarios.length === 0 ? (
+        <div className="comentarios-admin-vacio">
+          <h3>Aún no hay comentarios</h3>
+          <p>Los comentarios publicados aparecerán aquí.</p>
+        </div>
+      ) : (
+        <div className="lista-comentarios-admin">
+          {comentarios.map((comentario) => (
+            <article className="comentario-admin" key={comentario.id}>
+              <div className="comentario-admin-cabecera">
+                <div>
+                  <strong>{comentario.nombre}</strong>
+                  <span>
+                    En {titulosObras[comentario.obra_id] ?? "Obra eliminada"}
+                  </span>
+                </div>
+                <time dateTime={comentario.created_at}>
+                  {formatearFechaComentario(comentario.created_at)}
+                </time>
+              </div>
+
+              <p>{comentario.contenido}</p>
+
+              <span className="likes-comentario-admin">
+                ♥ {conteosLikes[comentario.id] ?? 0} Me gusta
+              </span>
+
+              <div className="respuesta-admin-editor">
+                <label htmlFor={`respuesta-${comentario.id}`}>
+                  Respuesta de DreamSan
+                </label>
+                <textarea
+                  id={`respuesta-${comentario.id}`}
+                  rows="3"
+                  maxLength="1000"
+                  value={
+                    respuestas[comentario.id] ?? comentario.respuesta_admin ?? ""
+                  }
+                  onChange={(evento) =>
+                    setRespuestas((estadoActual) => ({
+                      ...estadoActual,
+                      [comentario.id]: evento.target.value,
+                    }))
+                  }
+                  placeholder="Escribe una respuesta pública..."
+                />
+                <button
+                  type="button"
+                  disabled={guardandoRespuesta === comentario.id}
+                  onClick={() => guardarRespuesta(comentario)}
+                >
+                  {guardandoRespuesta === comentario.id
+                    ? "Guardando..."
+                    : comentario.respuesta_admin
+                      ? "Actualizar respuesta"
+                      : "Responder"}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={eliminando === comentario.id}
+                onClick={() => eliminarComentario(comentario)}
+              >
+                {eliminando === comentario.id ? "Eliminando..." : "Eliminar"}
+              </button>
+            </article>
+          ))}
         </div>
       )}
     </section>
@@ -600,6 +921,7 @@ function FormularioObra({ onObraCreada }) {
       const { error: errorObra } = await supabase.from("obras").insert({
         titulo: String(datos.get("titulo")).trim(),
         artista: "DreamSan",
+        categoria: String(datos.get("categoria") || "Ilustración"),
         descripcion: String(datos.get("descripcion")).trim(),
         imagen_path: imagenPath,
         fecha_publicacion: fecha,
@@ -725,6 +1047,17 @@ function FormularioObra({ onObraCreada }) {
                   placeholder="Ej. Jardín de medianoche"
                   required
                 />
+              </label>
+
+              <label className="campo campo-completo">
+                <span>Categoría</span>
+                <select name="categoria" defaultValue="Ilustración" required>
+                  {CATEGORIAS_OBRA.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
               </label>
 
               <label className="campo campo-completo">
@@ -933,10 +1266,19 @@ function Admin() {
             >
               Nueva obra
             </button>
+            <button
+              className={vistaPanel === "comentarios" ? "activo" : ""}
+              type="button"
+              onClick={() => setVistaPanel("comentarios")}
+            >
+              Comentarios
+            </button>
           </nav>
 
           {vistaPanel === "obras" ? (
             <GestorObras actualizacion={actualizacionObras} />
+          ) : vistaPanel === "comentarios" ? (
+            <GestorComentarios />
           ) : (
             <FormularioObra
               onObraCreada={() => {
@@ -956,8 +1298,7 @@ function Admin() {
         <span className="admin-etiqueta">PANEL PRIVADO</span>
         <h1>DreamSan</h1>
         <p>
-          Inicia sesión para publicar y administrar las obras de Pasarela
-          DreamSan.
+          Inicia sesión para publicar y administrar las obras de Pasarela Mila.
         </p>
 
         <form onSubmit={iniciarSesion}>

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import "./App.css";
 
+const CATEGORIAS = ["Todo", "Ilustración", "Fotografía", "Arte Digital"];
+
 const formatearFecha = (fecha) => {
   if (!fecha) return "";
 
@@ -24,6 +26,7 @@ const formatearFechaComentario = (fecha) =>
 
 const convertirObra = (obra) => ({
   ...obra,
+  categoria: obra.categoria || "Ilustración",
   fecha: formatearFecha(obra.fecha_publicacion),
   imagen: supabase.storage
     .from("obras")
@@ -89,13 +92,21 @@ function App() {
   const [likes, setLikes] = useState({});
   const [conteosLikes, setConteosLikes] = useState({});
   const [likesProcesando, setLikesProcesando] = useState({});
-  const [visitanteId] = useState(obtenerVisitanteId);
+  const [visitanteId, setVisitanteId] = useState(obtenerVisitanteId);
+  const [visitanteNombre, setVisitanteNombre] = useState(
+    () => window.localStorage.getItem("pasarela-visitante-nombre") || "",
+  );
+  const [modalLoginAbierto, setModalLoginAbierto] = useState(false);
+  const [nombreLogin, setNombreLogin] = useState("");
+  const [cargandoLogin, setCargandoLogin] = useState(false);
+  const [errorLogin, setErrorLogin] = useState("");
   const [informacionVisible, setInformacionVisible] = useState(false);
   const [infoTarjetaVisible, setInfoTarjetaVisible] = useState(null);
   const [indicePortada, setIndicePortada] = useState(0);
   const [pasarelaActiva, setPasarelaActiva] = useState(false);
   const [indicePasarela, setIndicePasarela] = useState(0);
   const [pasarelaPausada, setPasarelaPausada] = useState(false);
+  const [pasarelaInfoVisible, setPasarelaInfoVisible] = useState(true);
   const [comentariosVisibles, setComentariosVisibles] = useState(false);
   const [comentarios, setComentarios] = useState([]);
   const [cargandoComentarios, setCargandoComentarios] = useState(false);
@@ -106,6 +117,8 @@ function App() {
   const [conteosLikesComentarios, setConteosLikesComentarios] = useState({});
   const [likesComentariosProcesando, setLikesComentariosProcesando] = useState({});
   const [descargando, setDescargando] = useState(null);
+  const [categoriaActiva, setCategoriaActiva] = useState("Todo");
+  const [soloFavoritos, setSoloFavoritos] = useState(false);
 
   const obrasPortada = [...obras]
     .sort((obraA, obraB) => {
@@ -126,6 +139,13 @@ function App() {
   const obraPortada = obrasPortada[indicePortada];
   const obraPasarela = obras[indicePasarela];
 
+  const obrasFiltradas = obras.filter((obra) => {
+    const coincideCategoria =
+      categoriaActiva === "Todo" || obra.categoria === categoriaActiva;
+    const coincideFavorito = !soloFavoritos || Boolean(likes[obra.id]);
+    return coincideCategoria && coincideFavorito;
+  });
+
   useEffect(() => {
     const cargarObras = async () => {
       setCargando(true);
@@ -134,7 +154,7 @@ function App() {
       const { data, error: errorConsulta } = await supabase
         .from("obras")
         .select(
-          "id, titulo, artista, descripcion, imagen_path, fecha_publicacion, destacada, created_at",
+          "id, titulo, artista, descripcion, categoria, imagen_path, fecha_publicacion, destacada, created_at",
         )
         .eq("publicada", true)
         .order("destacada", { ascending: false })
@@ -190,11 +210,15 @@ function App() {
   }, [obrasPortada.length]);
 
   useEffect(() => {
-    if (!obraSeleccionada && !pasarelaActiva) return undefined;
+    if (!obraSeleccionada && !pasarelaActiva && !modalLoginAbierto) {
+      return undefined;
+    }
 
     const cerrarConEscape = (evento) => {
       if (evento.key === "Escape") {
-        if (pasarelaActiva) {
+        if (modalLoginAbierto) {
+          setModalLoginAbierto(false);
+        } else if (pasarelaActiva) {
           setPasarelaActiva(false);
         } else {
           setObraSeleccionada(null);
@@ -209,7 +233,7 @@ function App() {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", cerrarConEscape);
     };
-  }, [obraSeleccionada, pasarelaActiva]);
+  }, [obraSeleccionada, pasarelaActiva, modalLoginAbierto]);
 
   useEffect(() => {
     if (!pasarelaActiva || pasarelaPausada || obras.length <= 1) {
@@ -217,9 +241,7 @@ function App() {
     }
 
     const intervalo = window.setInterval(() => {
-      setIndicePasarela((indiceActual) =>
-        (indiceActual + 1) % obras.length
-      );
+      setIndicePasarela((indiceActual) => (indiceActual + 1) % obras.length);
     }, 5500);
 
     return () => window.clearInterval(intervalo);
@@ -231,9 +253,7 @@ function App() {
         return (indiceActual + 1) % obrasPortada.length;
       }
 
-      return (
-        (indiceActual - 1 + obrasPortada.length) % obrasPortada.length
-      );
+      return (indiceActual - 1 + obrasPortada.length) % obrasPortada.length;
     });
   };
 
@@ -253,7 +273,49 @@ function App() {
     );
     setIndicePasarela(Math.max(0, indiceEnColeccion));
     setPasarelaPausada(false);
+    setPasarelaInfoVisible(true);
     setPasarelaActiva(true);
+  };
+
+  const ingresarConNombre = async (evento) => {
+    evento.preventDefault();
+    const nombreLimpio = nombreLogin.trim();
+
+    if (nombreLimpio.length < 2 || nombreLimpio.length > 40) {
+      setErrorLogin("Escribe un nombre de entre 2 y 40 caracteres.");
+      return;
+    }
+
+    setCargandoLogin(true);
+    setErrorLogin("");
+
+    const { data, error: errorRpc } = await supabase.rpc("ingresar_visitante", {
+      p_nombre: nombreLimpio,
+      p_visitante_actual: visitanteId,
+    });
+
+    const resultado = Array.isArray(data) ? data[0] : data;
+
+    if (errorRpc || !resultado) {
+      setErrorLogin("No se pudo iniciar sesión. Intenta nuevamente.");
+    } else {
+      window.localStorage.setItem("pasarela-visitante-id", resultado.id);
+      window.localStorage.setItem("pasarela-visitante-nombre", resultado.nombre);
+      setVisitanteId(resultado.id);
+      setVisitanteNombre(resultado.nombre);
+      setNombreLogin("");
+      setModalLoginAbierto(false);
+    }
+
+    setCargandoLogin(false);
+  };
+
+  const cerrarSesionVisitante = () => {
+    const nuevoAnonimo = crypto.randomUUID();
+    window.localStorage.setItem("pasarela-visitante-id", nuevoAnonimo);
+    window.localStorage.removeItem("pasarela-visitante-nombre");
+    setVisitanteId(nuevoAnonimo);
+    setVisitanteNombre("");
   };
 
   const darLike = async (id) => {
@@ -368,18 +430,19 @@ function App() {
     setErrorComentarios("");
     setAvisoComentario("");
 
+    if (!visitanteNombre) {
+      setErrorLogin("");
+      setModalLoginAbierto(true);
+      return;
+    }
+
     const formulario = evento.currentTarget;
     const datos = new FormData(formulario);
-    const nombre = String(datos.get("nombre") ?? "").trim();
+    const nombre = visitanteNombre.trim();
     const contenido = String(datos.get("contenido") ?? "").trim();
     const sitioWeb = String(datos.get("sitio_web") ?? "").trim();
 
     if (sitioWeb) return;
-
-    if (nombre.length < 2 || nombre.length > 60) {
-      setErrorComentarios("Escribe un nombre de entre 2 y 60 caracteres.");
-      return;
-    }
 
     if (!contenido || contenido.length > 500) {
       setErrorComentarios("El comentario debe tener entre 1 y 500 caracteres.");
@@ -505,8 +568,8 @@ function App() {
     }
   };
 
-  const textoPublicaciones = `${obras.length} ${
-    obras.length === 1 ? "publicación" : "publicaciones"
+  const textoPublicaciones = `${obrasFiltradas.length} ${
+    obrasFiltradas.length === 1 ? "publicación" : "publicaciones"
   }`;
 
   return (
@@ -520,6 +583,30 @@ function App() {
           <a href="#ultimas">Últimas obras</a>
           <a href="#catalogo">Catálogo</a>
           <span className="artista">DreamSan</span>
+
+          {visitanteNombre ? (
+            <div className="usuario-header">
+              <span>{visitanteNombre}</span>
+              <button
+                type="button"
+                onClick={cerrarSesionVisitante}
+                title="Cambiar de nombre"
+              >
+                Salir
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="boton-acceso-header"
+              onClick={() => {
+                setErrorLogin("");
+                setModalLoginAbierto(true);
+              }}
+            >
+              Ingresar
+            </button>
+          )}
         </nav>
       </header>
 
@@ -530,7 +617,7 @@ function App() {
         </section>
       ) : error ? (
         <section className="estado-galeria estado-portada">
-          <span className="etiqueta">PASARELA DREAMSAN</span>
+          <span className="etiqueta">PASARELA MILA</span>
           <h1>La galería no está disponible</h1>
           <p>{error}</p>
           <button type="button" onClick={() => window.location.reload()}>
@@ -539,7 +626,7 @@ function App() {
         </section>
       ) : obras.length === 0 ? (
         <section className="estado-galeria estado-portada">
-          <span className="etiqueta">PASARELA DREAMSAN</span>
+          <span className="etiqueta">PASARELA MILA</span>
           <h1>Próximamente</h1>
           <p>La primera obra está por llegar.</p>
         </section>
@@ -563,7 +650,10 @@ function App() {
               </span>
 
               <h1>{obraPortada.titulo}</h1>
-              <p>Una obra original de {obraPortada.artista}</p>
+              <p>
+                {obraPortada.categoria} · Una obra original de{" "}
+                {obraPortada.artista}
+              </p>
 
               <div className="portada-botones">
                 <button
@@ -628,79 +718,141 @@ function App() {
             <div className="titulo-seccion">
               <div>
                 <span>ARCHIVO DIGITAL</span>
-                <h2>Obras de DreamSan</h2>
+                <h2>Catálogo:</h2>
               </div>
 
               <p>{textoPublicaciones}</p>
             </div>
 
-            <div className="cuadricula">
-              {obras.map((obra) => (
-                <article className="tarjeta" key={obra.id}>
+            <div className="barra-filtros">
+              <div
+                className="filtros-categorias"
+                role="tablist"
+                aria-label="Filtrar por categoría"
+              >
+                {CATEGORIAS.map((cat) => (
                   <button
+                    key={cat}
                     type="button"
-                    className="imagen-boton"
-                    onClick={() => abrirObra(obra)}
-                    aria-label={`Abrir ${obra.titulo}`}
-                  >
-                    <img src={obra.imagen} alt={obra.titulo} loading="lazy" />
-                  </button>
-
-                  <div
-                    className={`informacion-tarjeta-panel ${
-                      infoTarjetaVisible === obra.id ? "visible" : ""
+                    role="tab"
+                    aria-selected={categoriaActiva === cat}
+                    className={`pildora-filtro ${
+                      categoriaActiva === cat ? "activo" : ""
                     }`}
-                    aria-hidden={infoTarjetaVisible !== obra.id}
+                    onClick={() => setCategoriaActiva(cat)}
                   >
-                    <strong>{obra.titulo}</strong>
-                    <span>Por {obra.artista}</span>
-                    <span>{obra.fecha}</span>
-                    {obra.descripcion && <p>{obra.descripcion}</p>}
-                  </div>
+                    {cat}
+                  </button>
+                ))}
+              </div>
 
-                  <div className="acciones">
-                    <button
-                      type="button"
-                      className="boton-info"
-                      onClick={() =>
-                        setInfoTarjetaVisible((idActual) =>
-                          idActual === obra.id ? null : obra.id,
-                        )
-                      }
-                      aria-label={`Mostrar información de ${obra.titulo}`}
-                      aria-expanded={infoTarjetaVisible === obra.id}
-                    >
-                      i
-                    </button>
-
-                    <button
-                      type="button"
-                      className="boton-comentar"
-                      onClick={() => abrirComentarios(obra)}
-                      aria-label={`Comentar ${obra.titulo}`}
-                    >
-                      <span className="icono-comentario" aria-hidden="true" />
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`boton-like ${
-                        likes[obra.id] ? "activo" : ""
-                      }`}
-                      onClick={() => darLike(obra.id)}
-                      disabled={Boolean(likesProcesando[obra.id])}
-                      aria-label={
-                        likes[obra.id] ? "Quitar Me gusta" : "Me gusta"
-                      }
-                      aria-pressed={Boolean(likes[obra.id])}
-                    >
-                      <span aria-hidden="true">{likes[obra.id] ? "♥" : "♡"}</span>
-                      <small>{conteosLikes[obra.id] ?? 0}</small>
-                    </button>
-                  </div>
-                </article>
-              ))}
+              <button
+                type="button"
+                className={`filtro-favoritos ${soloFavoritos ? "activo" : ""}`}
+                onClick={() => setSoloFavoritos((prev) => !prev)}
+                aria-label="Mostrar solo obras con Me gusta"
+                aria-pressed={soloFavoritos}
+                title="Mis favoritos"
+              >
+                ♥
+              </button>
             </div>
+
+            {obrasFiltradas.length === 0 ? (
+              <div className="catalogo-vacio">
+                <p>No hay obras en esta sección todavía.</p>
+              </div>
+            ) : (
+              <div className="cuadricula">
+                {obrasFiltradas.map((obra) => (
+                  <article className="tarjeta" key={obra.id}>
+                    <div className="tarjeta-media">
+                      <button
+                        type="button"
+                        className="imagen-boton"
+                        onClick={() => abrirObra(obra)}
+                        aria-label={`Abrir ${obra.titulo}`}
+                      >
+                        <img
+                          src={obra.imagen}
+                          alt={obra.titulo}
+                          loading="lazy"
+                        />
+                      </button>
+
+                      <div
+                        className={`informacion-tarjeta-panel ${
+                          infoTarjetaVisible === obra.id ? "visible" : ""
+                        }`}
+                        aria-hidden={infoTarjetaVisible !== obra.id}
+                      >
+                        <strong>{obra.titulo}</strong>
+                        <span>
+                          Por {obra.artista} · {obra.categoria}
+                        </span>
+                        <span>{obra.fecha}</span>
+                        {obra.descripcion && <p>{obra.descripcion}</p>}
+                      </div>
+                    </div>
+
+                    <div className="tarjeta-pie">
+                      <div className="tarjeta-texto">
+                        <h3 className="tarjeta-titulo">{obra.titulo}</h3>
+                        <span className="tarjeta-categoria">
+                          {obra.categoria}
+                        </span>
+                      </div>
+
+                      <div className="tarjeta-acciones">
+                        <button
+                          type="button"
+                          className="boton-info"
+                          onClick={() =>
+                            setInfoTarjetaVisible((idActual) =>
+                              idActual === obra.id ? null : obra.id,
+                            )
+                          }
+                          aria-label={`Mostrar información de ${obra.titulo}`}
+                          aria-expanded={infoTarjetaVisible === obra.id}
+                        >
+                          i
+                        </button>
+
+                        <button
+                          type="button"
+                          className="boton-comentar"
+                          onClick={() => abrirComentarios(obra)}
+                          aria-label={`Comentar ${obra.titulo}`}
+                        >
+                          <span
+                            className="icono-comentario"
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`boton-like ${
+                            likes[obra.id] ? "activo" : ""
+                          }`}
+                          onClick={() => darLike(obra.id)}
+                          disabled={Boolean(likesProcesando[obra.id])}
+                          aria-label={
+                            likes[obra.id] ? "Quitar Me gusta" : "Me gusta"
+                          }
+                          aria-pressed={Boolean(likes[obra.id])}
+                        >
+                          <span aria-hidden="true">
+                            {likes[obra.id] ? "♥" : "♡"}
+                          </span>
+                          <small>{conteosLikes[obra.id] ?? 0}</small>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         </>
       )}
@@ -721,10 +873,7 @@ function App() {
             ×
           </button>
 
-          <img
-            src={obraSeleccionada.imagen}
-            alt={obraSeleccionada.titulo}
-          />
+          <img src={obraSeleccionada.imagen} alt={obraSeleccionada.titulo} />
 
           <div className="visor-acciones">
             <div className="informacion">
@@ -747,7 +896,9 @@ function App() {
                 }`}
               >
                 <strong>{obraSeleccionada.titulo}</strong>
-                <span>Por {obraSeleccionada.artista}</span>
+                <span>
+                  Por {obraSeleccionada.artista} · {obraSeleccionada.categoria}
+                </span>
                 <span>{obraSeleccionada.fecha}</span>
                 {obraSeleccionada.descripcion && (
                   <p>{obraSeleccionada.descripcion}</p>
@@ -864,7 +1015,9 @@ function App() {
                           <strong>DreamSan</strong>
                           {comentario.respondido_at && (
                             <time dateTime={comentario.respondido_at}>
-                              {formatearFechaComentario(comentario.respondido_at)}
+                              {formatearFechaComentario(
+                                comentario.respondido_at,
+                              )}
                             </time>
                           )}
                         </div>
@@ -876,47 +1029,61 @@ function App() {
               )}
             </div>
 
-            <form className="comentario-formulario" onSubmit={enviarComentario}>
-              <label>
-                <span>Tu nombre</span>
-                <input
-                  name="nombre"
-                  type="text"
-                  minLength="2"
-                  maxLength="60"
-                  autoComplete="name"
-                  required
-                />
-              </label>
-
-              <label>
-                <span>Comentario</span>
-                <textarea
-                  name="contenido"
-                  rows="3"
-                  maxLength="500"
-                  required
-                />
-              </label>
-
-              <label className="campo-trampa" aria-hidden="true">
-                Sitio web
-                <input name="sitio_web" type="text" tabIndex="-1" autoComplete="off" />
-              </label>
-
-              {(errorComentarios || avisoComentario) && (
-                <p
-                  className={`comentario-mensaje ${errorComentarios ? "error" : "exito"}`}
-                  role="status"
-                >
-                  {errorComentarios || avisoComentario}
+            {visitanteNombre ? (
+              <form className="comentario-formulario" onSubmit={enviarComentario}>
+                <p className="comentando-como">
+                  Comentando como <strong>{visitanteNombre}</strong>
                 </p>
-              )}
 
-              <button type="submit" disabled={enviandoComentario}>
-                {enviandoComentario ? "Publicando..." : "Publicar comentario"}
-              </button>
-            </form>
+                <label>
+                  <span>Comentario</span>
+                  <textarea
+                    name="contenido"
+                    rows="3"
+                    maxLength="500"
+                    required
+                  />
+                </label>
+
+                <label className="campo-trampa" aria-hidden="true">
+                  Sitio web
+                  <input
+                    name="sitio_web"
+                    type="text"
+                    tabIndex="-1"
+                    autoComplete="off"
+                  />
+                </label>
+
+                {(errorComentarios || avisoComentario) && (
+                  <p
+                    className={`comentario-mensaje ${
+                      errorComentarios ? "error" : "exito"
+                    }`}
+                    role="status"
+                  >
+                    {errorComentarios || avisoComentario}
+                  </p>
+                )}
+
+                <button type="submit" disabled={enviandoComentario}>
+                  {enviandoComentario ? "Publicando..." : "Publicar comentario"}
+                </button>
+              </form>
+            ) : (
+              <div className="comentario-requiere-login">
+                <p>Ingresa con tu nombre para dejar un comentario.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorLogin("");
+                    setModalLoginAbierto(true);
+                  }}
+                >
+                  Ingresar con mi nombre
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       )}
@@ -929,7 +1096,11 @@ function App() {
           aria-label="Pasarela de obras"
         >
           <div className="pasarela-fondo" aria-hidden="true">
-            <img key={`fondo-${obraPasarela.id}`} src={obraPasarela.imagen} alt="" />
+            <img
+              key={`fondo-${obraPasarela.id}`}
+              src={obraPasarela.imagen}
+              alt=""
+            />
           </div>
 
           <div className="pasarela-marca">PASARELA MILA</div>
@@ -951,29 +1122,47 @@ function App() {
             />
           </div>
 
-          <aside key={`info-${obraPasarela.id}`} className="pasarela-info">
-            <span className="pasarela-contador">
-              {String(indicePasarela + 1).padStart(2, "0")} / {String(obras.length).padStart(2, "0")}
-            </span>
-            <h2>{obraPasarela.titulo}</h2>
-            <p className="pasarela-autor">
-              Por {obraPasarela.artista} · {obraPasarela.fecha}
-            </p>
-            {obraPasarela.descripcion && (
-              <p className="pasarela-descripcion">{obraPasarela.descripcion}</p>
-            )}
-            <button
-              type="button"
-              className="pasarela-descargar"
-              onClick={() => descargarObra(obraPasarela)}
-              disabled={descargando === obraPasarela.id}
-            >
-              <span aria-hidden="true">↓</span>
-              {descargando === obraPasarela.id
-                ? "Preparando descarga..."
-                : "Descargar obra"}
-            </button>
-          </aside>
+          {pasarelaInfoVisible && (
+            <aside key={`info-${obraPasarela.id}`} className="pasarela-info">
+              <div className="pasarela-info-cabecera">
+                <span className="pasarela-contador">
+                  {String(indicePasarela + 1).padStart(2, "0")} /{" "}
+                  {String(obras.length).padStart(2, "0")} ·{" "}
+                  {obraPasarela.categoria}
+                </span>
+                <button
+                  type="button"
+                  className="pasarela-ocultar-info"
+                  onClick={() => setPasarelaInfoVisible(false)}
+                  aria-label="Ocultar descripción"
+                  title="Ocultar descripción"
+                >
+                  −
+                </button>
+              </div>
+
+              <h2>{obraPasarela.titulo}</h2>
+              <p className="pasarela-autor">
+                Por {obraPasarela.artista} · {obraPasarela.fecha}
+              </p>
+              {obraPasarela.descripcion && (
+                <p className="pasarela-descripcion">
+                  {obraPasarela.descripcion}
+                </p>
+              )}
+              <button
+                type="button"
+                className="pasarela-descargar"
+                onClick={() => descargarObra(obraPasarela)}
+                disabled={descargando === obraPasarela.id}
+              >
+                <span aria-hidden="true">↓</span>
+                {descargando === obraPasarela.id
+                  ? "Preparando descarga..."
+                  : "Descargar obra"}
+              </button>
+            </aside>
+          )}
 
           <div className="pasarela-controles">
             <button
@@ -987,7 +1176,9 @@ function App() {
               type="button"
               className="pasarela-pausa"
               onClick={() => setPasarelaPausada((pausada) => !pausada)}
-              aria-label={pasarelaPausada ? "Continuar pasarela" : "Pausar pasarela"}
+              aria-label={
+                pasarelaPausada ? "Continuar pasarela" : "Pausar pasarela"
+              }
             >
               {pasarelaPausada ? "▶" : "Ⅱ"}
             </button>
@@ -998,6 +1189,25 @@ function App() {
             >
               ›
             </button>
+            <button
+              type="button"
+              className={`pasarela-toggle-info ${
+                pasarelaInfoVisible ? "activo" : ""
+              }`}
+              onClick={() => setPasarelaInfoVisible((visible) => !visible)}
+              aria-label={
+                pasarelaInfoVisible
+                  ? "Ocultar descripción"
+                  : "Mostrar descripción"
+              }
+              title={
+                pasarelaInfoVisible
+                  ? "Ocultar descripción"
+                  : "Mostrar descripción"
+              }
+            >
+              i
+            </button>
           </div>
 
           <div className="pasarela-progreso" aria-hidden="true">
@@ -1007,6 +1217,59 @@ function App() {
             />
           </div>
         </section>
+      )}
+
+      {modalLoginAbierto && (
+        <div
+          className="modal-login-fondo"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ingresar con tu nombre"
+          onClick={() => setModalLoginAbierto(false)}
+        >
+          <form
+            className="modal-login-caja"
+            onSubmit={ingresarConNombre}
+            onClick={(evento) => evento.stopPropagation()}
+          >
+            <span className="etiqueta">TU PERFIL</span>
+            <h2>Ingresa tu nombre</h2>
+            <p>
+              Sin contraseñas. Usa siempre el mismo nombre para conservar tus
+              Me gusta y comentarios.
+            </p>
+
+            <input
+              type="text"
+              value={nombreLogin}
+              onChange={(evento) => setNombreLogin(evento.target.value)}
+              placeholder="Ej. Camila"
+              minLength="2"
+              maxLength="40"
+              autoFocus
+              required
+            />
+
+            {errorLogin && <p className="modal-login-error">{errorLogin}</p>}
+
+            <div className="modal-login-acciones">
+              <button
+                type="button"
+                className="modal-login-cancelar"
+                onClick={() => setModalLoginAbierto(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="modal-login-entrar"
+                disabled={cargandoLogin}
+              >
+                {cargandoLogin ? "Entrando..." : "Continuar"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </main>
   );

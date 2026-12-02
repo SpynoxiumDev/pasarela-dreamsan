@@ -386,6 +386,13 @@
   white-space: nowrap;
 }
 
+.likes-obra-admin {
+  margin-top: 9px;
+  display: inline-block;
+  color: #dc9baa;
+  font-size: 0.68rem;
+}
+
 .acciones-obra {
   margin-top: 14px;
   display: grid;
@@ -426,6 +433,160 @@
 .acciones-obra button:disabled {
   cursor: wait;
   opacity: 0.55;
+}
+
+.gestor-comentarios {
+  min-height: min(620px, calc(100vh - 205px));
+}
+
+.lista-comentarios-admin {
+  max-height: calc(100vh - 265px);
+  padding: 18px 24px 24px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.comentario-admin {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.comentario-admin-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.comentario-admin-cabecera > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.comentario-admin-cabecera strong {
+  overflow-wrap: anywhere;
+  font-size: 0.84rem;
+}
+
+.comentario-admin-cabecera span,
+.comentario-admin-cabecera time {
+  color: var(--admin-texto-suave);
+  font-size: 0.66rem;
+}
+
+.comentario-admin-cabecera time {
+  flex: 0 0 auto;
+}
+
+.comentario-admin > p {
+  margin: 15px 0;
+  color: #c3c3c7;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.likes-comentario-admin {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: #dc9baa;
+  font-size: 0.68rem;
+}
+
+.respuesta-admin-editor {
+  margin-bottom: 14px;
+  padding: 13px;
+  display: grid;
+  gap: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.respuesta-admin-editor label {
+  color: #bdbdc1;
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.respuesta-admin-editor textarea {
+  width: 100%;
+  min-height: 70px;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  outline: 0;
+  color: #ececef;
+  background: rgba(0, 0, 0, 0.2);
+  font: inherit;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.respuesta-admin-editor textarea:focus {
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.respuesta-admin-editor button {
+  justify-self: end;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  color: #dfdfe2;
+  background: rgba(255, 255, 255, 0.04);
+  font: inherit;
+  font-size: 0.67rem;
+  cursor: pointer;
+}
+
+.respuesta-admin-editor button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.comentario-admin > button {
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 98, 98, 0.22);
+  border-radius: 999px;
+  color: #e4a1a1;
+  background: rgba(255, 70, 70, 0.035);
+  font: inherit;
+  font-size: 0.67rem;
+  cursor: pointer;
+}
+
+.comentario-admin > button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.comentarios-admin-vacio {
+  min-height: 330px;
+  padding: 50px 24px;
+  display: grid;
+  place-content: center;
+  color: var(--admin-texto-suave);
+  text-align: center;
+}
+
+.comentarios-admin-vacio h3 {
+  margin: 0 0 7px;
+  color: #e5e5e7;
+  font-family: "Cinzel", serif;
+}
+
+.comentarios-admin-vacio p {
+  margin: 0;
+  font-size: 0.78rem;
 }
 
 .modal-edicion {
@@ -951,6 +1112,10 @@
   .lista-obras {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .lista-comentarios-admin {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 650px) {
@@ -993,6 +1158,7 @@
 
   .navegacion-panel button {
     flex: 1;
+    padding-inline: 10px;
   }
 
   .gestor-encabezado {
@@ -1006,6 +1172,21 @@
     padding: 14px;
     grid-template-columns: 1fr;
     overflow: visible;
+  }
+
+  .gestor-comentarios {
+    min-height: 0;
+  }
+
+  .lista-comentarios-admin {
+    max-height: none;
+    padding: 14px;
+    overflow: visible;
+  }
+
+  .comentario-admin-cabecera {
+    flex-direction: column;
+    gap: 7px;
   }
 
   .formulario-obra {
@@ -1057,4 +1238,34 @@
     padding: 22px 18px;
     border-radius: 18px;
   }
+}
+
+/* ===== SELECTOR DE CATEGORÍA EN EL PANEL ===== */
+.campo select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 11px;
+  outline: 0;
+  color: #f0f0f2;
+  background: rgba(255, 255, 255, 0.028);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: border-color 0.22s, background 0.22s, box-shadow 0.22s;
+}
+
+.campo select:focus {
+  border-color: rgba(255, 255, 255, 0.43);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.025);
+}
+
+.campo select option {
+  background: #101012;
+  color: #f0f0f2;
+}
+
+.estado-obra .categoria-badge {
+  color: #c7d4ff;
 }
