@@ -317,34 +317,12 @@ function GestorObras({ actualizacion }) {
     setEliminando(obra.id);
     setError("");
 
-    const { error: errorLikes } = await supabase
-      .from("likes_obras")
-      .delete()
-      .eq("obra_id", String(obra.id));
-
-    if (errorLikes) {
-      setError(`No se pudieron eliminar los likes de la obra: ${errorLikes.message}`);
-      setEliminando(null);
-      return;
-    }
-
-    const { error: errorComentarios } = await supabase
-      .from("comentarios_obras")
-      .delete()
-      .eq("obra_id", String(obra.id));
-
-    if (errorComentarios) {
-      setError(
-        `No se pudieron eliminar los comentarios de la obra: ${errorComentarios.message}`,
-      );
-      setEliminando(null);
-      return;
-    }
-
-    const { error: errorEliminacion } = await supabase
-      .from("obras")
-      .delete()
-      .eq("id", obra.id);
+    const { error: errorEliminacion } = await supabase.rpc(
+      "admin_eliminar_obra",
+      {
+        p_obra_id: String(obra.id),
+      },
+    );
 
     if (errorEliminacion) {
       setError(`No se pudo eliminar la obra: ${errorEliminacion.message}`);
@@ -367,7 +345,6 @@ function GestorObras({ actualizacion }) {
     );
     setEliminando(null);
   };
-
   if (cargando) {
     return (
       <section className="gestor-obras estado-gestor">
